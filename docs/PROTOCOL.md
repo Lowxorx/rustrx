@@ -187,7 +187,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### Tests only
 | cmd | fields | answered by |
 |---|---|---|
-| `dev_ring` | `room_id` (a room with one other member) | `voip` (a made-up `m.call.invite` from that member, lifetime 60 s, age 0, its SDP a placeholder); refused unless the data folder has the `dev-commands` file |
+| `dev_ring` | `room_id` (a room with one other member) | `voip` (a made-up `m.call.invite` from that member, lifetime 60 s, age 0, its SDP a placeholder); refused unless the data folder has the `dev-commands` file. Nothing of such a call is ever sent: `voip_send` drops every event whose call id begins with `rustrx-dev-ring-` (answer, reject, a busy hangup) |
 
 ## Events
 

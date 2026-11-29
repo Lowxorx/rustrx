@@ -592,8 +592,14 @@ impl Core {
         if !crate::protocol::voip_type_allowed(kind) {
             bail!("not a call event: {kind}");
         }
-        let room = self.room(room_id).await?;
         let call_id = content.get("call_id").and_then(Value::as_str).unwrap_or("").to_owned();
+        // a made-up test call (dev_ring) never reaches a server: its
+        // answer, reject or busy hangup would land in a real room
+        if dev_call(&call_id) {
+            tracing::info!(%kind, %call_id, "voip: TEST ONLY call, nothing sent");
+            return Ok(());
+        }
+        let room = self.room(room_id).await?;
         let sent = room.send_raw(kind, Value::Object(content)).await?;
         let event_id = sent.response.event_id;
         tracing::info!(room = %room.room_id(), %kind, %call_id, "voip: sent");
@@ -870,6 +876,11 @@ impl Core {
     }
 }
 
+/// Whether a call id is one that dev_ring made up (tests only).
+pub(crate) fn dev_call(call_id: &str) -> bool {
+    call_id.starts_with("rustrx-dev-ring-")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1030,6 +1041,8 @@ mod tests {
         assert_eq!(ev.age, 0);
         assert_eq!(ev.sender, "@them:example.org");
         assert_eq!(ev.call_id(), "rustrx-dev-ring-5");
+        assert!(dev_call(ev.call_id()), "a made-up call is never sent");
+        assert!(!dev_call("1234-real-call"));
         assert_eq!(ev.content["lifetime"], 60000);
         assert_eq!(ev.content["invitee"], "@me:example.org");
         assert!(ev.content["offer"]["sdp"].as_str().unwrap().starts_with("v=0\r\n"));

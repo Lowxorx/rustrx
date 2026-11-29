@@ -190,6 +190,8 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("../KeysPage.qml"))
             }
 
+            // a line of space sets the Danger Zone apart (the author)
+            Item { width: 1; height: Theme.itemSizeExtraSmall; visible: resetButton.visible || newKeyButton.visible }
             // what cannot be undone, under its own header at the end (the
             // author); their results and the reset's approval buttons stay
             // in the lines above

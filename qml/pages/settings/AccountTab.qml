@@ -463,6 +463,8 @@ SilicaFlickable {
             title: qsTrId("rustrx-he-share-log")
         }
 
+        // a line of space sets the Danger Zone apart (the author)
+        Item { width: 1; height: Theme.itemSizeExtraSmall }
         // a button, not a pulley (a pulley here was pulled by mistake, the
         // author's find), and last: right under the user ID it sat one tap
         // from deleting the store (0.8 audit)

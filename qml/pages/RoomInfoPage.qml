@@ -581,6 +581,8 @@ Page {
                     onClicked: pageStack.push(Qt.resolvedUrl("UpgradeRoomPage.qml"), { roomId: roomId, settings: page.settings })
                 }
             }
+            // a line of space sets the Danger Zone apart (the author)
+            Item { width: 1; height: Theme.itemSizeExtraSmall }
             // leaving, here at the end instead of in the pulley (dodoradio),
             // under the header for what cannot be undone (the author)
             SectionHeader { text: qsTrId("rustrx-se-danger-zone") }

@@ -377,6 +377,8 @@ Page {
                 }, function (reason) { page.moderate({ cmd: "unban" }, reason) })
             }
 
+            // a line of space sets the Danger Zone apart (the author)
+            Item { width: 1; height: Theme.itemSizeExtraSmall; visible: ownRole.active && ownRole.visible }
             // lowering one's own role cannot be undone: at the end, under
             // its own header (the author)
             SectionHeader {

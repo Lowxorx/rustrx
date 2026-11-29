@@ -183,6 +183,8 @@ ListItem {
     readonly property bool failed: model.send_state === "failed"
     // the server takes no file this large: sending again cannot help
     readonly property bool tooLarge: failed && model.send_error === "too_large"
+    // the key requests before it got no answer (keys/claim, the key share)
+    readonly property bool encryptionFailed: failed && model.send_error === "encryption"
     // a picture or file on its way: the share of it the server has (0..1)
     readonly property bool uploading: model.send_state === "sending" && model.upload_total > 0
     readonly property real uploadFraction: uploading ? Math.min(1, model.upload_done / model.upload_total) : 0
@@ -1037,6 +1039,10 @@ ListItem {
                                     text: msg.tooLarge
                                           //% "Not sent: larger than your server takes."
                                           ? qsTrId("rustrx-la-not-sent-too-large")
+                                          : msg.encryptionFailed
+                                          //: a message not sent: the server gave no answer to the key requests that encrypt it for the people in the room
+                                          //% "Could not set up encryption with the other side, the server did not answer"
+                                          ? qsTrId("rustrx-la-not-sent-encryption")
                                           //% "Not sent. Tap to send again."
                                           : qsTrId("rustrx-la-not-sent-tap")
                                 }

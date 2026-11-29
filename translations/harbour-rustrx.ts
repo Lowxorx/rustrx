@@ -3522,6 +3522,11 @@
         <source>Not sent: larger than your server takes.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-not-sent-encryption">
+        <source>Could not set up encryption with the other side, the server did not answer</source>
+        <extracomment>a message not sent: the server gave no answer to the key requests that encrypt it for the people in the room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-missed-call">
         <source>Missed call</source>
         <extracomment>notification body (or, while chat names stay inside Rustrx, its title) for a call nobody answered</extracomment>

@@ -445,6 +445,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// A logged-in client waits REQUEST_TIMEOUT for a request without its
+    /// own config (keys/claim, keys/query); a server check keeps the SDK's.
+    #[test]
+    fn only_session_clients_wait_longer() {
+        let dir = std::env::temp_dir().join(format!("rustrx-timeout-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let sink: &'static Sink = Box::leak(Box::new(Mutex::new(Vec::new())));
+        let emitter = Emitter { cb: collect, ctx: Ctx(sink as *const Sink as *mut c_void) };
+        let core: &'static core::Core = Box::leak(Box::new(core::Core::new(rt.handle().clone(), None, dir.clone(), emitter)));
+        let timeout = |with_store| {
+            rt.block_on(async {
+                let client = core.build_client_with("http://127.0.0.1:9", with_store, Some(false)).await.unwrap();
+                format!("{:?}", client.request_config())
+            })
+        };
+        let session = timeout(true);
+        let probe = timeout(false);
+        assert!(session.contains(&format!("{:?}", consts::REQUEST_TIMEOUT)), "{session}");
+        assert!(probe.contains("30s"), "{probe}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn test_core_in(dir: std::path::PathBuf) -> (&'static core::Core, &'static Sink) {
         let sink: &'static Sink = Box::leak(Box::new(Mutex::new(Vec::new())));
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();

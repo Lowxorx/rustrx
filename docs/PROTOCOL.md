@@ -242,7 +242,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default` |
 | `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
-| `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`) |
+| `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`); from the send queue, not answering a command: `send_too_large` (a send refused as too large, dropped), `send_encryption` with `room_id` (a send's key requests got no answer; once per room until a send there goes out) |
 | `thread_timeline` | `room_id`, `thread_root`, `stream`, `seq`, `full`, `order`, `items` (as `timeline`; a thread root carries `thread`: `count`, `latest_sender_name`, `latest_body`, `latest_id`, `latest_ts`, `latest_own`, `unread` (no read receipt of ours, threaded or not, reaches the latest reply)) |
 | `thread_list` | `room_id`, `threads` (`root`, `latest`: `event_id`, `sender`, `sender_name`, `is_own`, `ts`, `body`; `count`, `unread`), `loading` |
 | `space_rooms` | `space_id`, `loading`, `rooms` (`room_id`, `name`, `topic`, `alias`, `avatar_mxc`, `is_space`, `member_count`, `children`, `join_rule`, `state`, `suggested`, `via`) |
@@ -322,7 +322,7 @@ Date dividers carry `ts`. Events carry `event_id` (absent for a local echo),
 `txn_id`, `sender`, `sender_name`, `sender_ambiguous` (only when true: another member
 has this display name, so the UI adds the user ID), `is_own`, `ts`, `read_by`, `own_read` (true on the
 message our own read receipt is on: the unread count runs from it), `editable`,
-`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `send_error` (with `failed`: `too_large`, the server takes no file or event this large),
+`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),
 `reactions` (`{key, count, me}`), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:

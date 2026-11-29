@@ -506,6 +506,9 @@ impl Core {
                 .cross_process_store_config(matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess)
                 .user_agent(USER_AGENT);
             if with_store {
+                // the key requests that cross federation get longer
+                // (REQUEST_TIMEOUT); a server check (no store) keeps 30 s
+                b = b.request_config(matrix_sdk::config::RequestConfig::new().timeout(REQUEST_TIMEOUT));
                 b = b.sqlite_store_with_config_and_cache_path(store_config(&store_dir, secret.as_ref()), None::<&std::path::Path>);
             }
             if server.starts_with("http://") || server.starts_with("https://") {

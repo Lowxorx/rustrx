@@ -66,6 +66,14 @@ pub(crate) const LOGOUT_SERVER_TIMEOUT: Duration = Duration::from_secs(15);
 /// A room's send queue switched off by a network error is switched on
 /// again after this (sooner when the sync comes back).
 pub(crate) const SEND_RETRY_DELAY: Duration = Duration::from_secs(30);
+/// How long a request of a logged-in client may go unanswered (the SDK's
+/// own is 30 s). Meant for keys/claim and keys/query, which the server
+/// answers only after asking the other side's servers: in matrix.org's
+/// outage of 2026-11-29 every encrypted send gave up on keys/claim after
+/// 30 s. The SDK sets no timeout per key request, so it is the client's
+/// default; what passes its own config (the event send, sliding sync,
+/// media) keeps the SDK's. Only an unanswered request waits longer.
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a reply from a notification may take to reach the server
 /// before it counts as not sent: inside the 30 s a process woken for it
 /// stays (kPushIdleMs), login included (0.8 audit)

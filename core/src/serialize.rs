@@ -737,9 +737,13 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
             // why a send failed, where it is no use trying again: the file
             // is larger than the server takes (tchncs.de's proxy answered
             // 413 to a video, and "send again" could never work)
+            // or the encryption step got no answer (keys/claim hung for
+            // 30 s in matrix.org's outage of 2026-11-29)
             if let Some(EventSendState::SendingFailed { error, .. }) = e.send_state() {
                 if send_error_too_large(&error.to_string()) {
                     put(&mut o, "send_error", "too_large");
+                } else if send_error_encryption(error) {
+                    put(&mut o, "send_error", "encryption");
                 }
             }
             put(
@@ -1211,15 +1215,66 @@ pub(crate) fn send_error_too_large(error: &str) -> bool {
         || error.contains("Payload Too Large")
 }
 
+/// A send that failed at the encryption step: the request that got no
+/// answer (a timeout, a dropped connection) was one of the key requests
+/// before the event goes out, never the event or an upload itself. The SDK
+/// keeps the URL only on such network errors; a server's own answer (a 502
+/// to keys/claim) carries none and is not counted.
+pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
+    match error {
+        matrix_sdk::Error::Http(http) => match http.as_ref() {
+            matrix_sdk::HttpError::Reqwest(e) => e.url().is_some_and(|u| encryption_path(u.path())),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// keys/claim and keys/query (the other side's devices and one-time keys,
+/// asked over federation) and sendToDevice (the room key share).
+fn encryption_path(path: &str) -> bool {
+    path.ends_with("/keys/claim") || path.ends_with("/keys/query") || path.contains("/sendToDevice/")
+}
+
 #[cfg(test)]
 mod send_error_tests {
-    use super::send_error_too_large;
+    use super::{encryption_path, send_error_encryption, send_error_too_large};
 
     #[test]
     fn a_413_is_too_large_and_a_timeout_is_not() {
         assert!(send_error_too_large("the server returned an error: [413] <non-json bytes>"));
         assert!(send_error_too_large("[400 / M_TOO_LARGE] too big"));
         assert!(!send_error_too_large("error sending request: operation timed out"));
+    }
+
+    #[test]
+    fn only_the_key_requests_are_the_encryption_step() {
+        assert!(encryption_path("/_matrix/client/v3/keys/claim"));
+        assert!(encryption_path("/_matrix/client/r0/keys/query"));
+        assert!(encryption_path("/_matrix/client/v3/sendToDevice/m.room.encrypted/abc"));
+        assert!(!encryption_path("/_matrix/client/v3/keys/upload"));
+        assert!(!encryption_path("/_matrix/client/v3/rooms/!r:x/send/m.room.message/t1"));
+        assert!(!encryption_path("/_matrix/media/v3/upload"));
+        assert!(!encryption_path("/_matrix/client/v1/media/upload"));
+        assert!(!encryption_path("/_matrix/client/v3/rooms/!r:x/members"));
+    }
+
+    /// The SDK's error as the send queue reports it: a key claim to a port
+    /// nothing answers on is the encryption step, a message send is not.
+    #[tokio::test]
+    async fn a_dead_key_claim_is_the_encryption_step() {
+        async fn failed(path: &str) -> matrix_sdk::Error {
+            let e = matrix_sdk::reqwest::Client::new()
+                .post(format!("http://127.0.0.1:9{path}"))
+                .send()
+                .await
+                .expect_err("nothing listens on port 9");
+            matrix_sdk::Error::Http(Box::new(matrix_sdk::HttpError::Reqwest(e)))
+        }
+        assert!(send_error_encryption(&failed("/_matrix/client/v3/keys/claim").await));
+        assert!(send_error_encryption(&failed("/_matrix/client/v3/sendToDevice/m.room.encrypted/t2").await));
+        assert!(!send_error_encryption(&failed("/_matrix/client/v3/rooms/!r:x/send/m.room.message/t1").await));
+        assert!(!send_error_encryption(&matrix_sdk::Error::ConcurrentRequestFailed));
     }
 }
 

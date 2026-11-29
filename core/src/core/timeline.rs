@@ -25,15 +25,44 @@ impl Core {
     /// sent to that room stayed "sending" until a restart. Such rooms are
     /// switched on again after SEND_RETRY_DELAY, and all of them when the
     /// sync is running again (sync.rs).
+    ///
+    /// A send that failed at the encryption step (no answer to keys/claim,
+    /// keys/query or the key share, `send_error_encryption`) is told to the
+    /// UI ("send_encryption") once per room, and again only after a send in
+    /// that room went out: the queue tries again every half minute.
     pub(crate) async fn send_queue_watch(&'static self, client: Client) {
+        use matrix_sdk::send_queue::{RoomSendQueueUpdate, SendQueueUpdate};
         use tokio::sync::broadcast::error::RecvError;
         let mut errors = client.send_queue().subscribe_errors();
+        let mut updates = client.send_queue().subscribe();
         self.drop_refused(&client).await;
         let mut asleep: HashMap<OwnedRoomId, tokio::time::Instant> = HashMap::new();
+        let mut told: std::collections::HashSet<OwnedRoomId> = std::collections::HashSet::new();
         loop {
             let next = asleep.values().min().copied();
             tokio::select! {
+                u = updates.recv(), if !told.is_empty() => match u {
+                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::SentEvent { .. } }) => {
+                        told.remove(&room_id);
+                    }
+                    Ok(_) => {}
+                    Err(RecvError::Lagged(_)) => told.clear(),
+                    Err(RecvError::Closed) => break,
+                },
                 e = errors.recv() => match e {
+                    // a network error, so recoverable: asleep as below
+                    Ok(e) if e.is_recoverable && crate::serialize::send_error_encryption(&e.error) => {
+                        tracing::info!(room_id = %e.room_id, "send queue: no answer at the encryption step, on again later: {}", e.error);
+                        if told.is_empty() {
+                            // only what is sent from now on clears it
+                            updates = updates.resubscribe();
+                        }
+                        if told.insert(e.room_id.clone()) {
+                            self.emit(json!({"ev": "error", "cmd": "send_encryption", "room_id": e.room_id.as_str(),
+                                             "message": e.error.to_string()}));
+                        }
+                        asleep.entry(e.room_id).or_insert_with(|| tokio::time::Instant::now() + SEND_RETRY_DELAY);
+                    }
                     // refused for good (413: a file larger than the server
                     // takes): the message stays marked as not sent, and the
                     // room's queue, which the SDK switched off, goes on at

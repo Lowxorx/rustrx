@@ -133,30 +133,16 @@ Page {
         anchors.fill: parent
         contentHeight: column.height
 
+        // the entry nearest the finger first (Call, then Element Call),
+        // Invite farthest; leaving is a button at the page's end, since
+        // as the nearest entry it was taken in error (dodoradio)
         PullDownMenu {
-            // a direct chat: a classic call, end-to-end encrypted like its messages
             MenuItem {
-                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
-                //% "Call"
-                text: qsTrId("rustrx-me-voip-call")
-                onClicked: {
-                    rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user)
-                    app.showVoip()
-                }
-            }
-            MenuItem {
-                visible: !page.isSpace && rustrx.voip.state === "idle"
-                //: a call through Element Call, the other way to call (unencrypted rooms only for now)
-                //% "Call with Element Call"
-                text: qsTrId("rustrx-me-call-element")
-                onClicked: rustrx.command({ cmd: "call_start", room_id: roomId })
-            }
-            MenuItem {
-                visible: page.may.avatar === true && !info.is_dm
-                //% "Change the room's picture"
-                text: qsTrId("rustrx-me-room-picture")
-                // the gallery, as before; a tap on the picture also offers a photo
-                onClicked: roomPictureChoice.pickPicture()
+                // shown before the settings arrive too: the server decides then
+                visible: page.may.invite !== false
+                //% "Invite someone"
+                text: qsTrId("rustrx-me-invite")
+                onClicked: pageStack.push(inviteDialog)
             }
             MenuItem {
                 visible: !info.is_dm
@@ -177,42 +163,27 @@ Page {
                 }
             }
             MenuItem {
-                // shown before the settings arrive too: the server decides then
-                visible: page.may.invite !== false
-                //% "Invite someone"
-                text: qsTrId("rustrx-me-invite")
-                onClicked: pageStack.push(inviteDialog)
+                visible: page.may.avatar === true && !info.is_dm
+                //% "Change the room's picture"
+                text: qsTrId("rustrx-me-room-picture")
+                // the gallery, as before; a tap on the picture also offers a photo
+                onClicked: roomPictureChoice.pickPicture()
             }
             MenuItem {
-                visible: page.isSpace
-                //% "Leave the space and its rooms"
-                text: qsTrId("rustrx-me-leave-space-rooms")
-                onClicked: {
-                    var id = roomId, core = rustrx, nav = app
-                    leaveRemorse.execute(qsTrId("rustrx-re-leaving"), function () {
-                        core.command({ cmd: "space_leave", space_id: id, with_rooms: true })
-                        // the list, also when the remorse ran out early
-                        // because the page was swiped away (the app waits;
-                        // captured: the page may be gone by then)
-                        nav.backToList()
-                    })
-                }
+                visible: !page.isSpace && rustrx.voip.state === "idle"
+                //: a call through Element Call, the other way to call (unencrypted rooms only for now)
+                //% "Call with Element Call"
+                text: qsTrId("rustrx-me-call-element")
+                onClicked: rustrx.command({ cmd: "call_start", room_id: roomId })
             }
+            // a direct chat: a classic call, end-to-end encrypted like its messages
             MenuItem {
-                text: page.isSpace
-                      //% "Leave space"
-                      ? qsTrId("rustrx-me-leave-space")
-                      //% "Leave room"
-                      : qsTrId("rustrx-me-leave-room")
+                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
+                //% "Call"
+                text: qsTrId("rustrx-me-voip-call")
                 onClicked: {
-                    var id = roomId, core = rustrx, nav = app
-                    leaveRemorse.execute(qsTrId("rustrx-re-leaving"), function () {
-                        core.command({ cmd: "leave_room", room_id: id })
-                        // the list, also when the remorse ran out early
-                        // because the page was swiped away (the app waits;
-                        // captured: the page may be gone by then)
-                        nav.backToList()
-                    })
+                    rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user)
+                    app.showVoip()
                 }
             }
         }
@@ -608,6 +579,39 @@ Page {
                     //% "Version %1"
                     description: qsTrId("rustrx-la-room-version").arg(page.settings.version || "?")
                     onClicked: pageStack.push(Qt.resolvedUrl("UpgradeRoomPage.qml"), { roomId: roomId, settings: page.settings })
+                }
+            }
+            // leaving, here at the end instead of in the pulley (dodoradio)
+            PageButton {
+                visible: page.isSpace
+                //% "Leave the space and its rooms"
+                text: qsTrId("rustrx-me-leave-space-rooms")
+                onClicked: {
+                    var id = roomId, core = rustrx, nav = app
+                    leaveRemorse.execute(qsTrId("rustrx-re-leaving"), function () {
+                        core.command({ cmd: "space_leave", space_id: id, with_rooms: true })
+                        // the list, also when the remorse ran out early
+                        // because the page was swiped away (the app waits;
+                        // captured: the page may be gone by then)
+                        nav.backToList()
+                    })
+                }
+            }
+            PageButton {
+                text: page.isSpace
+                      //% "Leave space"
+                      ? qsTrId("rustrx-me-leave-space")
+                      //% "Leave room"
+                      : qsTrId("rustrx-me-leave-room")
+                onClicked: {
+                    var id = roomId, core = rustrx, nav = app
+                    leaveRemorse.execute(qsTrId("rustrx-re-leaving"), function () {
+                        core.command({ cmd: "leave_room", room_id: id })
+                        // the list, also when the remorse ran out early
+                        // because the page was swiped away (the app waits;
+                        // captured: the page may be gone by then)
+                        nav.backToList()
+                    })
                 }
             }
             Item { width: 1; height: Theme.paddingMedium }

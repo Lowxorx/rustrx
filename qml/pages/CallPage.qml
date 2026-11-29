@@ -28,6 +28,18 @@ WebViewPage {
 
     property string roomId
     property string url
+    // the call is joined only once this page is in front: as the call
+    // notice's accept destination it is built when the notice opens, and
+    // loading then joined the call (and rang the other side) before Call
+    // was tapped
+    property bool viewReady
+    property bool started
+    function startCall() {
+        if (started || !viewReady || status !== PageStatus.Active) return
+        started = true
+        web.url = page.url
+    }
+    onStatusChanged: if (status === PageStatus.Active) startCall()
 
     allowedOrientations: Orientation.Portrait
 
@@ -78,7 +90,8 @@ WebViewPage {
             web.addMessageListener("rustrx:console")
             // only now: the frame script puts its polyfill into the page
             // before Element Call's scripts run
-            web.url = page.url
+            page.viewReady = true
+            page.startCall()
         }
         onRecvAsyncMessage: {
             if (message === "rustrx:fromWidget") {

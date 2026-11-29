@@ -338,7 +338,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `text`, `notice`, `emote` (`body`, `html`), `image`, `video`, `audio`, `file`
 (`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`),
 `sticker`, `location` (`geo_uri`), `poll` (`body` the question, `answers`:
-`{id, text, count, mine}`, `max_selections`, `ended`), `verification`,
+`{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
 `membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).
 
 `membership` and `state` rows of the open room carry `reactions` too, in the

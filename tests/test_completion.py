@@ -131,3 +131,33 @@ def test_emoji_names_cover_exactly_the_pickers_emoji():
     named = [line.split(" ", 1)[0] for line in body.split("\\n")]
     assert named == picker
     assert all(line.count(" ") >= 1 for line in body.split("\\n"))
+
+
+@needs_node
+@pytest.mark.parametrize("text, editor, cursor, before", [
+    (":smil", ":", 1, ":smil"),            # "smil" still composed after ":"
+    ("hi :party x", "hi : x", 4, "hi :party"),  # composed in the middle
+    (":smile", ":smile", 6, ":smile"),     # nothing composed
+    (":smile", ":smile", 3, ":sm"),        # the cursor moved back
+    ("", "", 0, ""),
+])
+def test_typed_before_takes_the_composed_word(text, editor, cursor, before):
+    """Silica's text has the word the keyboard is still composing, its
+    cursor stands before it: ":smil" typed with word prediction was ":"
+    alone, and ":" offered nothing (0.8.6, the author's find). Planted-bug:
+    text.slice(0, cursor) again."""
+    got = run("typedBefore(%s, %s, %d)" % (json.dumps(text), json.dumps(editor), cursor))
+    assert got == before
+    assert run("emojiQuery(typedBefore(\":smil\", \":\", 1))") == "smil"
+
+
+def test_the_composer_reads_the_composed_word_everywhere():
+    """All three completers (":", "#", "@") read what is typed through
+    typedBefore, and a pick commits the composed word first, so it is
+    replaced and not left behind. Planted-bug: no commit in
+    pickSuggestion."""
+    qml = (ROOT / "qml/components/Composer.qml").read_text(encoding="utf-8")
+    assert "Completion.typedBefore(input.text, input._editor.text, input.cursorPosition)" in qml
+    assert "input.text.slice(0, input.cursorPosition)" not in qml
+    pick = qml[qml.index("function pickSuggestion(s) {"):]
+    assert pick.index("Qt.inputMethod.commit()") < pick.index("replaceTyped(")

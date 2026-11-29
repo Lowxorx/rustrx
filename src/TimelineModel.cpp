@@ -70,7 +70,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "editable", "highlight", "send_state", "type", "body", "html", "edited",
                             "reactions", "reply_to", "thread_root", "thread", "mime", "size", "w", "h", "has_thumb",
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
-                            "caption", "shield", "answers", "max_selections", "ended", "upload_done", "upload_total",
+                            "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
                             "sender_ambiguous" };
     int role = Qt::UserRole + 1;

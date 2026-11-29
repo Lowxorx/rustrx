@@ -132,6 +132,21 @@ private slots:
             QCOMPARE(args.at(2).value<QVector<int>>(), QVector<int>({ role }));
     }
 
+    // a poll's kind reaches the delegate, which hides an undisclosed one's
+    // counts until it ends (0.8.6). Planted-bug: drop "disclosed" from the
+    // role names (every poll would show its counts).
+    void pollKindHasItsRole()
+    {
+        TimelineModel m;
+        QVariantMap p = msg("p", "Where?");
+        p.insert("type", "poll");
+        p.insert("disclosed", false);
+        m.applyTimeline(ev(1, 1, true, { "p" }, { p }));
+        const int role = m.roleNames().key("disclosed", -1);
+        QVERIFY(role != -1);
+        QCOMPARE(m.data(m.index(0), role), QVariant(false));
+    }
+
     // neighbouring rows that go are one removal; a moved row moves
     void removalsAndMoves()
     {

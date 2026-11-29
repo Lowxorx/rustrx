@@ -130,13 +130,9 @@ Column {
                     MenuItem {
                         //% "Rename"
                         text: qsTrId("rustrx-me-rename")
-                        onClicked: {
-                            var id = model.device_id
-                            var dialog = pageStack.push(renameDialog, { name: model.name || "" })
-                            dialog.accepted.connect(function () {
-                                rustrx.command({ cmd: "rename_device", device_id: id, name: dialog.name.trim() })
-                            })
-                        }
+                        // the dialog sends it: this menu is destroyed once it
+                        // closes, and a handler made here died with it (0.8.6)
+                        onClicked: pageStack.push(renameDialog, { deviceId: model.device_id, name: model.name || "" })
                     }
                     MenuItem {
                         visible: !model.current
@@ -148,11 +144,7 @@ Column {
                                 devicesColumn.awayToRemove = app.openExternal(model.manage_url)
                                 return
                             }
-                            var dialog = pageStack.push(passwordDialog, { deviceName: model.name || model.device_id })
-                            var id = model.device_id
-                            dialog.accepted.connect(function () {
-                                rustrx.command({ cmd: "delete_device", device_id: id, password: dialog.password })
-                            })
+                            pageStack.push(passwordDialog, { deviceId: model.device_id, deviceName: model.name || model.device_id })
                         }
                     }
                 }
@@ -164,8 +156,10 @@ Column {
         id: renameDialog
         Dialog {
             id: renameDialogPage
+            property string deviceId
             property alias name: nameField.text
             canAccept: nameField.text.trim().length > 0
+            onAccepted: rustrx.command({ cmd: "rename_device", device_id: deviceId, name: name.trim() })
             Column {
                 width: parent.width
                 DialogHeader {
@@ -190,9 +184,11 @@ Column {
     Component {
         id: passwordDialog
         Dialog {
+            property string deviceId
             property string deviceName
             property alias password: field.text
             canAccept: field.text.length > 0
+            onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId, password: password })
             Column {
                 width: parent.width
                 DialogHeader {

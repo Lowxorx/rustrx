@@ -1083,3 +1083,69 @@ def test_notification_rules_and_hidden_changes_are_wired():
     gate = cpp.index('notificationRules.value(QStringLiteral("invites"))')
     assert cpp.index("emit invited(roomId, roomName, inviter, direct, known, a->key);") > gate
     assert "if (!rule.isValid() || rule.isNull() || rule.toBool())" in cpp
+
+
+def _blocks(text, opener):
+    """The text of each `opener {` ... `}` block, matched by braces."""
+    out = []
+    for m in re.finditer(r"\b" + re.escape(opener) + r"\s*\{", text):
+        depth, i = 0, m.end() - 1
+        while i < len(text):
+            depth += {"{": 1, "}": -1}.get(text[i], 0)
+            if depth == 0:
+                break
+            i += 1
+        out.append(text[m.start():i + 1])
+    return out
+
+
+def test_no_dialog_handler_is_made_in_a_context_menu():
+    """A list item's context menu made from a Component is destroyed once
+    it closes (Silica's ViewItem), so a handler connected in one of its
+    entries died with it: Rename device never sent rename_device (0.8.6,
+    the author's find on the jp26). The dialog sends its command itself.
+    Planted-bug: connect dialog.accepted in DeviceList's Rename entry again."""
+    bad = []
+    for p in QML:
+        for block in _blocks(code(p), "ContextMenu"):
+            if re.search(r"\.(accepted|rejected|done)\.connect\(", block):
+                bad.append(p.name)
+    assert not bad
+    devices = code(ROOT / "qml/components/DeviceList.qml")
+    assert 'onAccepted: rustrx.command({ cmd: "rename_device", device_id: deviceId' in devices
+    assert 'onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId' in devices
+
+
+def test_no_search_field_in_a_list_header():
+    """A list is a focus scope: a SearchField in its header lost the focus
+    when the results came (the room search took one letter only, 0.8.6;
+    Members before it), unless the list has no current item. Planted-bug:
+    RoomSearchPage's field back in the list's header without the guard."""
+    bad = []
+    for p in QML:
+        text = code(p)
+        for view in _blocks(text, "SilicaListView") + _blocks(text, "ListView"):
+            headers = _blocks(view, "header:")
+            if any("SearchField" in h for h in headers) and not re.search(
+                    r"onCurrentIndexChanged:\s*if \(currentIndex !== -1\) currentIndex = -1", view):
+                bad.append(p.name)
+    assert not bad
+    room = code(ROOT / "qml/pages/RoomSearchPage.qml")
+    assert "header: Column" not in room and room.index("SearchField {") < room.index("SilicaListView {")
+
+
+def test_undisclosed_poll_hides_its_counts_until_it_ends():
+    """The author's wish (0.8.6): an undisclosed poll shows no counts and
+    no bars while it is open, one's own mark still; the core sends the
+    kind as `disclosed`, a timeline role. Planted-bug: the count label
+    without the gate."""
+    md = code(ROOT / "qml/components/MessageDelegate.qml")
+    assert "readonly property bool pollCountsShown: model.disclosed !== false || pollEnded" in md
+    assert "text: msg.pollCountsShown ? modelData.count : \"\"" in md
+    poll = md[md.index("model: msgType === \"poll\""):md.index("rustrx-la-poll-ended")]
+    assert poll.count("msg.pollCountsShown") == 2, poll
+    assert re.search(r"visible: msg\.pollCountsShown\s*\n\s*width: parent\.width \* \(msg\.pollTotal", poll)
+    # the own mark stays whatever the kind
+    assert '(modelData.mine ? "✓ " : "") + modelData.text' in poll
+    assert '"disclosed"' in read("src/TimelineModel.cpp")
+    assert 'put(o, "disclosed", poll_disclosed(&r.kind));' in read("core/src/serialize.rs")

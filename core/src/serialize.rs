@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use matrix_sdk::latest_events::LatestEventValue;
 use matrix_sdk::notification_settings::{NotificationSettings, RoomNotificationMode};
+use matrix_sdk::ruma::events::poll::start::PollKind;
 use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk::ruma::events::room::message::{MessageFormat, MessageType};
 use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncTimelineEvent, StateEventType};
@@ -664,6 +665,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: 
                         .collect();
                     put(o, "answers", answers);
                     put(o, "max_selections", r.max_selections);
+                    put(o, "disclosed", poll_disclosed(&r.kind));
                     put(o, "ended", r.end_time.is_some());
                 }
                 MsgLikeKind::Redacted => put(o, "type", "redacted"),
@@ -923,6 +925,12 @@ impl<T> TimelineDiff<T> {
         self.seq += 1;
         Some(json!({"stream": self.stream, "seq": self.seq, "full": full, "order": self.order, "items": changed}))
     }
+}
+
+/// Whether a poll shows its votes while it is open: only a disclosed one
+/// does; undisclosed and any kind unknown to ruma keep them until it ends.
+fn poll_disclosed(kind: &PollKind) -> bool {
+    matches!(kind, PollKind::Disclosed)
 }
 
 #[cfg(test)]
@@ -1467,5 +1475,20 @@ mod timeline_diff_tests {
         // no thread: no unread mark of its own
         let plain = Extras { thread_unread: Some(false), ..Default::default() }.put_on(&json!({"body": "x"}));
         assert_eq!(plain, json!({"body": "x"}));
+    }
+}
+
+#[cfg(test)]
+mod poll_kind_tests {
+    use super::{poll_disclosed, PollKind};
+
+    /// The UI hides the votes of an open poll that is not disclosed (0.8.6).
+    /// Planted-bug: test for "not undisclosed" instead (a kind ruma does
+    /// not know would show the votes of a secret poll).
+    #[test]
+    fn only_a_disclosed_poll_shows_its_votes_while_open() {
+        assert!(poll_disclosed(&PollKind::Disclosed));
+        assert!(!poll_disclosed(&PollKind::Undisclosed));
+        assert!(!poll_disclosed(&PollKind::from("org.example.secret")));
     }
 }

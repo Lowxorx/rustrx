@@ -242,11 +242,10 @@ Column {
     property var picked: []
     readonly property string mentionQuery: {
         if (!input.activeFocus || mode === "edit" || mode === "react") return ""
-        var before = input.text.slice(0, input.cursorPosition)
-        var m = /(?:^|\s)@([^\s@:]*)$/.exec(before)
+        var m = /(?:^|\s)@([^\s@:]*)$/.exec(beforeCursor)
         return m ? m[1] : ""
     }
-    readonly property bool mentioning: input.activeFocus && /(?:^|\s)@[^\s@:]*$/.test(input.text.slice(0, input.cursorPosition))
+    readonly property bool mentioning: input.activeFocus && /(?:^|\s)@[^\s@:]*$/.test(beforeCursor)
     onMentioningChanged: if (mentioning && !membersAsked) {
         membersAsked = true
         rustrx.command({ cmd: "room_members", room_id: roomId })
@@ -298,7 +297,8 @@ Column {
     // custom emoji by shortcode first, then Unicode's names); a tap puts
     // the emoji in. Not for a text reaction (a custom one would be its
     // shortcode as text)
-    readonly property string beforeCursor: input.activeFocus ? input.text.slice(0, input.cursorPosition) : ""
+    // with the word the keyboard is still composing (Completion.typedBefore)
+    readonly property string beforeCursor: input.activeFocus ? Completion.typedBefore(input.text, input._editor.text, input.cursorPosition) : ""
     readonly property var emojiQuery: mode === "react" ? null : Completion.emojiQuery(beforeCursor)
     // a custom emoji's picture arrived: the list asks again
     property int emoteTick
@@ -360,6 +360,9 @@ Column {
         input.cursorPosition = start + str.length + 1
     }
     function pickSuggestion(s) {
+        // the word being composed goes into the text first, so the cursor
+        // stands after it and the replacement takes it along
+        if (input.inputMethodComposing) Qt.inputMethod.commit()
         if (s.kind === "emoji") {
             replaceTyped(":", Completion.emojiText(s.emoji))
         } else if (s.kind === "room") {

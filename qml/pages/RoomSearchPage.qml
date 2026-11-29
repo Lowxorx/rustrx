@@ -31,7 +31,7 @@ Page {
 
     property string roomId
     property string roomName
-    // what is typed (the field lives in the list's header)
+    // what is typed
     property string typed
     property var results: []
     // paging back: on, and the pages loaded in this run
@@ -88,31 +88,40 @@ Page {
 
     function escapeText(t) { return Markup.escaped(t).replace(/\s+/g, " ") }
 
+    // the title and the field above the list, not in its header: each
+    // letter makes a new list, and a list is a focus scope that gave the
+    // focus away from its header after one letter (0.8.6, the author's
+    // find; MembersPage, SearchPage)
+    Column {
+        id: top
+        width: parent.width
+        PageHeader {
+            //: header of the page that searches this room's messages
+            //% "Search in this room"
+            title: qsTrId("rustrx-he-room-search")
+            description: page.roomName
+        }
+        SearchField {
+            width: parent.width
+            //: room search field: what it finds (message text, a sender's name or user ID)
+            //% "Text, name or user ID"
+            placeholderText: qsTrId("rustrx-la-room-search-placeholder")
+            inputMethodHints: Qt.ImhNoAutoUppercase
+            onTextChanged: page.typed = text
+            Component.onCompleted: forceActiveFocus()
+            EnterKey.iconSource: "image://theme/icon-m-enter-close"
+            EnterKey.onClicked: focus = false
+        }
+    }
+
     SilicaListView {
         id: list
-        anchors.fill: parent
+        anchors { top: top.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        clip: true
         model: page.results
-
-        header: Column {
-            width: list.width
-            PageHeader {
-                //: header of the page that searches this room's messages
-                //% "Search in this room"
-                title: qsTrId("rustrx-he-room-search")
-                description: page.roomName
-            }
-            SearchField {
-                width: parent.width
-                //: room search field: what it finds (message text, a sender's name or user ID)
-                //% "Text, name or user ID"
-                placeholderText: qsTrId("rustrx-la-room-search-placeholder")
-                inputMethodHints: Qt.ImhNoAutoUppercase
-                onTextChanged: page.typed = text
-                Component.onCompleted: forceActiveFocus()
-                EnterKey.iconSource: "image://theme/icon-m-enter-close"
-                EnterKey.onClicked: focus = false
-            }
-        }
+        // no current row: the view gives the focus to its current item
+        currentIndex: -1
+        onCurrentIndexChanged: if (currentIndex !== -1) currentIndex = -1
 
         delegate: BackgroundItem {
             id: row

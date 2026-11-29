@@ -20,6 +20,15 @@
 // being typed, and what matches it. Plain functions, so tests/ can run
 // them under node.
 
+// what is typed up to the cursor, with the word the keyboard is still
+// composing: Silica's text has that word in it already, but the cursor
+// stands before it (the editor's own text is without it), so ":smil"
+// typed with word prediction was ":" alone (0.8.6, the author's find)
+function typedBefore(text, editorText, cursor) {
+    var composing = Math.max(0, text.length - editorText.length)
+    return text.slice(0, cursor + composing)
+}
+
 // ":" and at least two more letters, at the start or after a space, up to
 // the cursor ("12:30" and "https://" are no emoji): the letters, or null
 var emojiMinLetters = 2

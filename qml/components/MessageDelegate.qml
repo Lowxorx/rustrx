@@ -199,6 +199,9 @@ ListItem {
     // captured here for the same reason as reactionList
     readonly property var pollAnswers: model.answers ? model.answers : []
     readonly property bool pollEnded: model.ended === true
+    // an undisclosed poll keeps its votes until it ends: no counts and no
+    // bars before, one's own mark only (0.8.6, the author's wish)
+    readonly property bool pollCountsShown: model.disclosed !== false || pollEnded
     readonly property int pollTotal: {
         var t = 0
         for (var i = 0; i < pollAnswers.length; i++) t += pollAnswers[i].count
@@ -868,6 +871,7 @@ ListItem {
                                         Rectangle {
                                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                                             height: parent.height - Theme.paddingSmall
+                                            visible: msg.pollCountsShown
                                             width: parent.width * (msg.pollTotal > 0 ? modelData.count / msg.pollTotal : 0)
                                             radius: Theme.paddingSmall
                                             color: Theme.rgba(modelData.mine ? Theme.highlightColor : Theme.primaryColor, Theme.opacityFaint)
@@ -883,7 +887,7 @@ ListItem {
                                         Label {
                                             id: countLabel
                                             anchors { right: parent.right; rightMargin: Theme.paddingSmall; verticalCenter: parent.verticalCenter }
-                                            text: modelData.count
+                                            text: msg.pollCountsShown ? modelData.count : ""
                                             color: Theme.secondaryColor
                                             font.pixelSize: Theme.fontSizeSmall
                                         }

@@ -101,10 +101,20 @@ Column {
                 Label {
                     width: parent.width
                     truncationMode: TruncationMode.Fade
-                    // the user's own phone is "this phone" everywhere (0.8 audit)
-                    //% "%1 (this phone)"
-                    text: model.current ? qsTrId("rustrx-la-this-phone-device").arg(model.name || model.device_id) : (model.name || model.device_id)
+                    text: model.name || model.device_id
                     color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
+                }
+                // the user's own phone is "this phone" everywhere (0.8 audit),
+                // on a line of its own so a long name cannot fade it out (the author)
+                Label {
+                    visible: !!model.current
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
+                    //: under the own device's name in the device list
+                    //% "This phone"
+                    text: qsTrId("rustrx-la-this-phone")
                 }
                 Label {
                     width: parent.width

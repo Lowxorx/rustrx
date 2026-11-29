@@ -3575,8 +3575,9 @@
         <source>No rooms or chats yet</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-this-phone-device">
-        <source>%1 (this phone)</source>
+    <message id="rustrx-la-this-phone">
+        <source>This phone</source>
+        <extracomment>under the own device&apos;s name in the device list</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-devices-account-page">

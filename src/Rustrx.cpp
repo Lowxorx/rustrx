@@ -668,8 +668,9 @@ bool Rustrx::activateWith(const QString &secret)
     qInfo() << "stand-in: the app is starting, leaving";
     // what is opened until this process is gone goes to that app
     m_handover.setAppComing();
-    // and a call ringing here rings on there
-    if (!m_voip->ringing().isEmpty())
+    // and a call ringing here rings on there; a handover this process asked
+    // for is written again, so the app finds it fresh
+    if (!m_voip->ringing().isEmpty() || m_handover.asked())
         m_handover.handOver();
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
     return true;

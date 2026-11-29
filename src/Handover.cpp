@@ -17,9 +17,6 @@
 #include "Handover.h"
 #include "Keys.h"
 
-#include <QCoreApplication>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -98,17 +95,20 @@ QVariantMap Handover::takePendingShare()
     return r;
 }
 
-bool Handover::startUnit(const QString &unit)
+// A path unit in systemd/ watches the file and starts its unit: the file is
+// opened, written and closed (inotify's close-write), never removed, so
+// the next request is again a change of the same file.
+bool Handover::request(const char *file)
 {
-    QDBusMessage call = QDBusMessage::createMethodCall(QString::fromLatin1(Keys::kSystemdService),
-            QString::fromLatin1(Keys::kSystemdPath), QString::fromLatin1(Keys::kSystemdManager),
-            QStringLiteral("StartUnit"));
-    call << unit << QStringLiteral("replace");
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, Keys::kStartUnitTimeoutMs);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        qWarning() << "starting" << unit << "failed:" << reply.errorMessage();
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    QDir().mkpath(dir);
+    QFile f(dir + QLatin1Char('/') + QLatin1String(file));
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || f.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch()) + '\n') < 0) {
+        qWarning() << "cannot ask for" << file << f.errorString();
         return false;
     }
+    f.close();
     return true;
 }
 
@@ -147,15 +147,49 @@ bool Handover::handOver()
         qInfo() << "stand-in: handed over to the app that is starting";
         return true;
     }
+    // asked already: the file has this request too, and the wait goes on
+    if (m_asked)
+        return true;
     qInfo() << "stand-in: handing over to the app";
-    // the app could not be started: this one stays and keeps notifying,
+    // the request could not be made: this one stays and keeps notifying,
     // and the request is dropped rather than shown by a later start
-    if (!startUnit(QString::fromLatin1(Keys::kOpenUnit))) {
+    if (!request(Keys::kOpenRequest)) {
         f.remove();
+        dropPending();
         return true;
     }
-    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    // this process leaves when the app asks it to (activateWith), not before:
+    // an app that does not come leaves it running
+    m_asked = true;
+    if (!m_wait) {
+        m_wait.reset(new QTimer);
+        m_wait->setSingleShot(true);
+        QObject::connect(m_wait.data(), &QTimer::timeout, m_wait.data(), [this]() { appDidNotCome(); });
+    }
+    m_wait->start(Keys::kAppComingTimeoutMs);
     return true;
+}
+
+void Handover::appDidNotCome()
+{
+    if (!m_asked || m_appComing)
+        return;
+    qWarning() << "stand-in: the app did not come within" << Keys::kAppComingTimeoutMs << "ms; staying";
+    m_asked = false;
+    QFile::remove(handoverPath());
+    dropPending();
+}
+
+// what was asked for, gone with the request it belonged to; the ringing
+// call stays, as it follows the call (Rustrx sets it on each change)
+void Handover::dropPending()
+{
+    m_pendingRoom.clear();
+    m_pendingAccount = 0;
+    m_pendingCall.clear();
+    m_pendingKnocks = false;
+    m_pendingUri.clear();
+    m_pendingShare.clear();
 }
 
 void Handover::takeHandover()

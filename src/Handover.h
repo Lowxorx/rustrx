@@ -17,8 +17,10 @@
 #ifndef HANDOVER_H
 #define HANDOVER_H
 
+#include <QScopedPointer>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantMap>
 
 // What a window-less process (the stand-in, or one woken for a push) does
@@ -54,12 +56,19 @@ public:
     QString takePendingUri();
     QVariantMap takePendingShare();
 
-    // the stand-in: pass what was asked for to a new app process and leave;
-    // false in the app, which shows it itself
+    // the stand-in: pass what was asked for to a new app process, ask for
+    // that app (harbour-rustrx-open.path) and wait for its activateWith;
+    // false in the app, which shows it itself. While it waits, a further
+    // request only goes into the file
     bool handOver();
+    // the app was asked for and has not come yet
+    bool asked() const { return m_asked; }
     // a second launch is on its way (activateWith): handOver() only writes
     // the file, which that app reads once this process is gone
     void setAppComing() { m_appComing = true; }
+    // no activateWith within kAppComingTimeoutMs: the file and what was
+    // asked for are dropped, and this process stays (the wait's timer)
+    void appDidNotCome();
     // what the stand-in passed on: the room, link or share to show
     void takeHandover();
     // the handover file's content taken up when every field is as
@@ -73,17 +82,22 @@ public:
     bool background() const;
     // writes or removes the flag; the caller checks for a change first
     void setBackground(bool on);
-    // a user unit: the stand-in (harbour-rustrx.service) or the app for it to
-    // hand over to (harbour-rustrx-open.service)
-    static bool startUnit(const QString &unit);
+    // asks systemd for a user unit through its path unit's request file in
+    // the config folder: kStandInRequest (the stand-in) or kOpenRequest (the
+    // app for it to hand over to); false when the file cannot be written
+    static bool request(const char *file);
     // a saved login in the data folder: the first account's session.json
     // or one in accounts/<n> (a relogin.json alone is no login)
     static bool sessionOnDisk(const QString &dataDir);
 
 private:
+    void dropPending();
+
     bool m_standIn = false;
     bool m_pushWake = false;
     bool m_appComing = false;
+    bool m_asked = false;
+    QScopedPointer<QTimer> m_wait;
     QString m_pendingRoom;
     int m_pendingAccount = 0;
     QString m_pendingCall;

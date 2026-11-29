@@ -102,12 +102,15 @@ static const char kCommonGateway[] = "https://matrix.gateway.unifiedpush.org/_ma
 // system services
 static const char kDbusService[] = "org.freedesktop.DBus";
 static const char kDbusPath[] = "/org/freedesktop/DBus";
-static const char kSystemdService[] = "org.freedesktop.systemd1";
-static const char kSystemdPath[] = "/org/freedesktop/systemd1";
-static const char kSystemdManager[] = "org.freedesktop.systemd1.Manager";
-// our user units (systemd/)
+// our user units (systemd/), each started by a path unit that watches a
+// request file in the config folder: the sandbox writes the file, systemd
+// starts the unit (least privilege)
 static const char kStandInUnit[] = "harbour-rustrx.service";
+static const char kStandInPathUnit[] = "harbour-rustrx-standin.path";
+static const char kStandInRequest[] = "standin-request";
 static const char kOpenUnit[] = "harbour-rustrx-open.service";
+static const char kOpenPathUnit[] = "harbour-rustrx-open.path";
+static const char kOpenRequest[] = "open-request";
 // set by the stand-in unit and by the connector's activation file
 static const char kEnvBackground[] = "RUSTRX_BACKGROUND";
 static const char kEnvPushWake[] = "RUSTRX_PUSH_WAKE";
@@ -200,7 +203,9 @@ static const int kMallocArenas = 2;
 // process quits kPushIdleMs after its ring ended (main.cpp)
 static const int kPushIdleMs = 30000;
 static const int kPushMaxLifeMs = 120000;
-static const int kStartUnitTimeoutMs = 5000;
+// a stand-in that asked for the app waits this long for its activateWith,
+// then stays, as if nothing had been asked
+static const int kAppComingTimeoutMs = 15000;
 // time for the close to reach the notification server before quitting
 static const int kQuitDelayMs = 300;
 static const int kListNamesTimeoutMs = 2000;

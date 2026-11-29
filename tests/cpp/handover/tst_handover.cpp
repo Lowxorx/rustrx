@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include "Handover.h"
+#include "Keys.h"
 
 static const char kShared[] = "/home/u/.cache/net.mowerk/harbour-rustrx/shared";
 
@@ -221,29 +222,124 @@ private slots:
         QVERIFY(h.takePendingUri().isEmpty());
     }
 
-    // A second launch is coming (activateWith): what is opened while the
-    // stand-in leaves goes into the file that app reads, and no other app
-    // is started. The bus here leads nowhere, so a unit start fails.
-    // Planted-bug: handOver() starting the open unit regardless (it fails
-    // here, and the file goes with it).
-    void anOpenWhileTheAppComesGoesToIt()
+    static void inTestFolders()
     {
-        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/rustrx-test-bus");
         QStandardPaths::setTestModeEnabled(true);
         QCoreApplication::setOrganizationName(QStringLiteral("net.mowerk.test"));
         QCoreApplication::setApplicationName(QStringLiteral("tst_handover"));
         QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    }
+    static QString config(const char *file)
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QLatin1Char('/') + QLatin1String(file);
+    }
+    static QByteArray contents(const QString &path)
+    {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    }
+
+    // A second launch is coming (activateWith): what is opened while the
+    // stand-in leaves goes into the file that app reads, and no other app
+    // is asked for.
+    // Planted-bug: handOver() asking for the open unit regardless.
+    void anOpenWhileTheAppComesGoesToIt()
+    {
+        inTestFolders();
+        QFile::remove(config("open-request"));
         Handover standIn;
         standIn.setStandIn(true);
         standIn.setAppComing();
         standIn.setPendingUri(QStringLiteral("matrix:r/room:example.org"));
         QVERIFY(standIn.handOver());
+        QVERIFY(!QFile::exists(config("open-request")));
         Handover app;
         app.takeHandover();
         QCOMPARE(app.takePendingUri(), QStringLiteral("matrix:r/room:example.org"));
-        // the app itself hands nothing over
+        // the app itself hands nothing over, and asks for nothing
         Handover plain;
         QVERIFY(!plain.handOver());
+        QVERIFY(!QFile::exists(config("open-request")));
+    }
+
+    // The stand-in asks for the app once, through the open unit's request
+    // file (a path unit starts the app), and waits; what is asked for in
+    // the meantime only goes into the handover file.
+    // Planted-bug: each request writes the request file again (or the timer
+    // starts anew), or the stand-in leaves at once as before.
+    void theAppIsAskedForOnce()
+    {
+        inTestFolders();
+        QFile::remove(config("open-request"));
+        Handover standIn;
+        standIn.setStandIn(true);
+        standIn.setPendingRoom(QStringLiteral("!room:example.org"));
+        QVERIFY(!standIn.asked());
+        QVERIFY(standIn.handOver());
+        QVERIFY(standIn.asked());
+        const QByteArray asked = contents(config("open-request"));
+        QVERIFY(!asked.isEmpty());
+        QTest::qWait(5);
+        standIn.setPendingUri(QStringLiteral("matrix:r/other:example.org"));
+        QVERIFY(standIn.handOver());
+        QCOMPARE(contents(config("open-request")), asked);
+        Handover app;
+        app.takeHandover();
+        QCOMPARE(app.takePendingRoom(), QStringLiteral("!room:example.org"));
+        QCOMPARE(app.takePendingUri(), QStringLiteral("matrix:r/other:example.org"));
+    }
+
+    // No app came: the handover file and what was asked for go, the stand-in
+    // stays, and a later request asks again, without the old one along.
+    // Planted-bug: the old room handed over with the next request; the file
+    // left for a later start.
+    void anAppThatDoesNotComeLeavesTheStandIn()
+    {
+        inTestFolders();
+        Handover standIn;
+        standIn.setStandIn(true);
+        standIn.setPendingRoom(QStringLiteral("!old:example.org"));
+        QVERIFY(standIn.handOver());
+        standIn.appDidNotCome();
+        QVERIFY(!standIn.asked());
+        QVERIFY(!QFile::exists(config("handover.json")));
+        const QByteArray first = contents(config("open-request"));
+        QTest::qWait(5);
+        standIn.setPendingUri(QStringLiteral("matrix:r/new:example.org"));
+        QVERIFY(standIn.handOver());
+        QVERIFY(standIn.asked());
+        QVERIFY(contents(config("open-request")) != first);
+        Handover app;
+        app.takeHandover();
+        QVERIFY(app.takePendingRoom().isEmpty());
+        QCOMPARE(app.takePendingUri(), QStringLiteral("matrix:r/new:example.org"));
+
+        // the app that came in time keeps its file
+        Handover late;
+        late.setStandIn(true);
+        late.setPendingRoom(QStringLiteral("!room:example.org"));
+        QVERIFY(late.handOver());
+        late.setAppComing();
+        late.appDidNotCome();
+        QVERIFY(QFile::exists(config("handover.json")));
+        Handover app2;
+        app2.takeHandover();
+        QCOMPARE(app2.takePendingRoom(), QStringLiteral("!room:example.org"));
+    }
+
+    // The wait is the timer's: kAppComingTimeoutMs after the request.
+    // Planted-bug: no timer, so a stand-in whose app never comes keeps its
+    // requests for ever.
+    void theWaitEnds()
+    {
+        inTestFolders();
+        Handover standIn;
+        standIn.setStandIn(true);
+        standIn.setPendingRoom(QStringLiteral("!room:example.org"));
+        QVERIFY(standIn.handOver());
+        QVERIFY(standIn.asked());
+        QTRY_VERIFY_WITH_TIMEOUT(!standIn.asked(), Keys::kAppComingTimeoutMs + 2000);
+        QVERIFY(!QFile::exists(config("handover.json")));
     }
 
     // The stand-in starts only with a login in the data folder.

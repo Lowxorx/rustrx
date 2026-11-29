@@ -361,9 +361,8 @@ public:
     Voip *voip() const { return m_voip; }
     // the file the stand-in's unit looks for (in the sandbox's own config folder)
     static QString backgroundFlagPath() { return Handover::backgroundFlagPath(); }
-    // a user unit: the stand-in (harbour-rustrx.service) or the app for it to
-    // hand over to (harbour-rustrx-open.service)
-    static bool startUnit(const QString &unit) { return Handover::startUnit(unit); }
+    // asks for a user unit through its path unit (Handover::request)
+    static bool request(const char *file) { return Handover::request(file); }
     // what the stand-in passed on: the room, link or share to show
     void takeHandover() { m_handover.takeHandover(); }
     // a window-less process on its way out, its core stopped: the calls

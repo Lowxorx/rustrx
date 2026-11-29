@@ -88,6 +88,9 @@ grep -q '^import SailfishNext153.WebView 1.0$' %{buildroot}%{_datadir}/%{name}/q
 # the background unit is wanted by the session; it checks the app's flag file itself
 mkdir -p %{buildroot}%{_userunitdir}/post-user-session.target.wants
 ln -s ../harbour-rustrx.service %{buildroot}%{_userunitdir}/post-user-session.target.wants/harbour-rustrx.service
+# the sandbox asks for the stand-in and the app through these two path units
+ln -s ../harbour-rustrx-standin.path %{buildroot}%{_userunitdir}/post-user-session.target.wants/harbour-rustrx-standin.path
+ln -s ../harbour-rustrx-open.path %{buildroot}%{_userunitdir}/post-user-session.target.wants/harbour-rustrx-open.path
 desktop-file-install --delete-original \
     --dir %{buildroot}%{_datadir}/applications \
     %{buildroot}%{_datadir}/applications/*.desktop
@@ -114,6 +117,21 @@ rm -f /run/harbour-rustrx-xpolicy-new /run/harbour-rustrx-xpolicy-old || :
 if [ -n "$restart" ]; then
     systemctl-user try-restart pulseaudio.service >/dev/null 2>&1 || :
 fi
+# the path units watch from now on, not only from the next session start
+systemctl-user daemon-reload >/dev/null 2>&1 || :
+systemctl-user start harbour-rustrx-standin.path harbour-rustrx-open.path >/dev/null 2>&1 || :
+
+# an uninstall leaves no unit behind in the user's systemd
+%preun
+if [ "$1" = 0 ]; then
+    systemctl-user stop harbour-rustrx-standin.path harbour-rustrx-open.path >/dev/null 2>&1 || :
+fi
+
+%postun
+if [ "$1" = 0 ]; then
+    systemctl-user daemon-reload >/dev/null 2>&1 || :
+    systemctl-user reset-failed harbour-rustrx.service harbour-rustrx-open.service harbour-rustrx-standin.path harbour-rustrx-open.path >/dev/null 2>&1 || :
+fi
 
 %files
 %defattr(-,root,root,-)
@@ -127,5 +145,9 @@ fi
 %config %{_sysconfdir}/pulse/xpolicy.conf.d/harbour-rustrx-xpolicy.conf
 %{_userunitdir}/harbour-rustrx.service
 %{_userunitdir}/harbour-rustrx-open.service
+%{_userunitdir}/harbour-rustrx-standin.path
+%{_userunitdir}/harbour-rustrx-open.path
 %{_userunitdir}/post-user-session.target.wants/harbour-rustrx.service
+%{_userunitdir}/post-user-session.target.wants/harbour-rustrx-standin.path
+%{_userunitdir}/post-user-session.target.wants/harbour-rustrx-open.path
 %{_datadir}/icons/hicolor/*/apps/%{name}.png

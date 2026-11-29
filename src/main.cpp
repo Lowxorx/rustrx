@@ -196,7 +196,7 @@ int main(int argc, char *argv[])
         // a stand-in started while the app runs (the unit restarted, the
         // session's start): not needed, which is no failure (exit 0; the
         // unit restarts on failure only). A closing app lets go of the name
-        // before it starts the stand-in (aboutToQuit, then startUnit).
+        // before it asks for the stand-in (aboutToQuit, then the request).
         if (standIn) {
             qInfo() << "stand-in: Rustrx is running already, not started";
             return 0;
@@ -406,6 +406,6 @@ int main(int argc, char *argv[])
     // closed in background mode: the stand-in takes over (it waits for this
     // process to be gone); not when a signal ended it (the session's end)
     if (!QuitSignals::received() && rustrx.background() && !UnifiedPush::activeOnDisk(dataDir) && Handover::sessionOnDisk(dataDir))
-        Rustrx::startUnit(QString::fromLatin1(Keys::kStandInUnit));
+        Rustrx::request(Keys::kStandInRequest);
     return rc;
 }

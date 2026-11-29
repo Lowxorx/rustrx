@@ -227,6 +227,47 @@ def test_bus_names_agree_with_the_packaging():
     assert "/" + key_value("kBackgroundFlag") in read("systemd/harbour-rustrx.service")
 
 
+
+def test_units_started_through_path_units():
+    """The sandbox asks for the stand-in and the app by writing a request
+    file in its config folder; a path unit for each starts the fixed unit
+    (least privilege). Each path unit watches the file Keys.h names, starts the unit Keys.h names, is
+    installed, wanted by the session, started on install and stopped on
+    uninstall. Planted-bug: AppLaunch back in the profile; a path unit
+    watching another file; StartUnit called again; no start in %post."""
+    desktop = read("harbour-rustrx.desktop")
+    perms = re.search(r"^Permissions=(.*)$", desktop, re.M).group(1).split(";")
+    assert "AppLaunch" not in perms, perms
+    for f in ("src/Handover.cpp", "src/main.cpp", "src/Rustrx.cpp", "src/Keys.h"):
+        assert "systemd1" not in read(f) and "StartUnit" not in read(f), f
+    folder = "%h/.config/net.mowerk/harbour-rustrx/"
+    assert "ConditionPathExists=" + folder + key_value("kBackgroundFlag") in read("systemd/harbour-rustrx.service")
+    spec = read("rpm/harbour-rustrx.spec")
+    pro = read("harbour-rustrx.pro")
+    install = spec[spec.index("\n%install\n"):spec.index("\n%pre\n")]
+    files = spec[spec.index("\n%files\n"):]
+    post = re.search(r"^%post\n(.*?)\n\n", spec, re.S | re.M).group(1)
+    preun = re.search(r"^%preun\n(.*?)\n\n", spec, re.S | re.M).group(1)
+    for path, request, unit in (("kStandInPathUnit", "kStandInRequest", "kStandInUnit"),
+                                ("kOpenPathUnit", "kOpenRequest", "kOpenUnit")):
+        name = key_value(path)
+        text = read("systemd/" + name)
+        assert re.search(r"^PathModified=" + re.escape(folder + key_value(request)) + "$", text, re.M), name
+        assert re.search(r"^Unit=" + re.escape(key_value(unit)) + "$", text, re.M), name
+        assert re.search(r"^WantedBy=post-user-session.target$", text, re.M), name
+        assert "systemd/" + name in pro, name
+        assert re.search(r"^ln -s \.\./%s %%\{buildroot\}%%\{_userunitdir\}/post-user-session\.target\.wants/%s$"
+                         % (re.escape(name), re.escape(name)), install, re.M), name
+        assert re.search(r"^%%\{_userunitdir\}/post-user-session\.target\.wants/%s$" % re.escape(name), files, re.M), name
+        assert re.search(r"^%%\{_userunitdir\}/%s$" % re.escape(name), files, re.M), name
+        start = re.search(r"^systemctl-user start (.*) >/dev/null", post, re.M).group(1).split()
+        stop = re.search(r"^ *systemctl-user stop (.*) >/dev/null", preun, re.M).group(1).split()
+        assert name in start and name in stop, name
+    assert "systemctl-user daemon-reload" in post
+    # only on an uninstall, not on an update
+    assert '[ "$1" = 0 ]' in preun
+
+
 # --- translations ---
 
 def test_every_qstrid_has_its_text_directly_above():

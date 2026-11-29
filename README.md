@@ -357,8 +357,9 @@ Background mode is the same binary started by a systemd user unit
 (`systemd/harbour-rustrx.service`) without a display connection: it loads
 only `qml/Service.qml` (sync, notifications, the events view line). The
 session bus name is the lock between the two. When the app opens, the
-stand-in hands over and quits; when the app closes, it starts the unit
-again. The stand-in never has a window, because lipstick 0.37.6 crashes
+stand-in hands over and quits; when the app closes, it asks for the unit
+again by writing a request file in its own folder, which a systemd path
+unit watches. The stand-in never has a window, because lipstick 0.37.6 crashes
 when a process exits after hiding or recreating its window.
 
 ## Status

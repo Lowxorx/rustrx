@@ -1,5 +1,6 @@
 # Rustrx's stand-in in the background, without a window: started with the
-# session and by the app when it is closed, while the user has "Keep running
+# session and, through harbour-rustrx-standin.path, when the app is closed,
+# while the user has "Keep running
 # in the background" on (the app then writes the flag file in its own
 # sandboxed config folder; without it this unit does nothing).
 # Started through sailjail with the app's own profile, so the process runs in

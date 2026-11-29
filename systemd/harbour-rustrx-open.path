@@ -1,0 +1,12 @@
+# Starts the app when the stand-in (or a push-woken process) writes this
+# request file in its own sandboxed config folder: a tapped notification, a
+# link, a share, a ringing call. The stand-in leaves once the app asks it to.
+[Unit]
+Description=Rustrx Matrix client (opened on request)
+
+[Path]
+PathModified=%h/.config/net.mowerk/harbour-rustrx/open-request
+Unit=harbour-rustrx-open.service
+
+[Install]
+WantedBy=post-user-session.target

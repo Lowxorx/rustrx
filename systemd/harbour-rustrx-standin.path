@@ -1,0 +1,12 @@
+# Starts the stand-in when the app, closed in background mode, writes this
+# request file in its own sandboxed config folder (least privilege). The
+# stand-in's unit still checks the background flag.
+[Unit]
+Description=Rustrx Matrix client (background on request)
+
+[Path]
+PathModified=%h/.config/net.mowerk/harbour-rustrx/standin-request
+Unit=harbour-rustrx.service
+
+[Install]
+WantedBy=post-user-session.target

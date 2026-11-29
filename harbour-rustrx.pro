@@ -100,8 +100,10 @@ categories.files = notificationcategories/x-harbour-rustrx.message.conf notifica
 categories.path = /usr/share/lipstick/notificationcategories
 INSTALLS += categories
 
-# background mode: started with the session when the user switched it on
-autostart.files = systemd/harbour-rustrx.service systemd/harbour-rustrx-open.service
+# background mode: started with the session when the user switched it on;
+# the path units start the stand-in and the app when the sandbox asks
+autostart.files = systemd/harbour-rustrx.service systemd/harbour-rustrx-open.service \
+    systemd/harbour-rustrx-standin.path systemd/harbour-rustrx-open.path
 autostart.path = /usr/lib/systemd/user
 INSTALLS += autostart
 

@@ -266,6 +266,8 @@ impl Core {
         };
         tracing::info!(ms = t.elapsed().as_millis() as u64, rooms = cache.len(), "startup: first room list");
         self.emit_rooms_list(&mut diff, &cache, &HashSet::new(), t, true, cache.len());
+        // after the first list, not before it: the rooms' ring switches
+        self.ring_seed(&client, cache.keys()).await;
         // the helpers: what they are asked, and the rooms whose picture came
         let (avatar_tx, avatar_rx) = mpsc::unbounded_channel::<Option<HashSet<OwnedRoomId>>>();
         let (pictures_tx, mut pictures) = mpsc::unbounded_channel::<OwnedRoomId>();
@@ -351,6 +353,11 @@ impl Core {
             // nothing the list shows changed: nothing is sent (RoomsDiff
             // compares the order; a removal is the order alone)
             self.emit_rooms_list(&mut diff, &cache, &differ, built, full, rebuilt);
+            if full {
+                self.ring_seed(&client, cache.keys()).await;
+            } else {
+                self.ring_seed(&client, changed.iter()).await;
+            }
             Self::log_counts(&client);
             // only what changed is looked at again: on a full rebuild every
             // room, else the rooms the update named (the list's cost no

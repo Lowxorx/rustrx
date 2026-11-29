@@ -166,6 +166,8 @@ impl Core {
             SetAccountNotifications { enabled } => self.set_account_notifications(enabled).await,
             SetFavourite { room_id, value } => self.set_favourite(&room_id, value.unwrap_or(true)).await,
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
+            GetRoomRing { room_id } => self.room_ring(&room_id).await,
+            SetRoomRing { room_id, value } => self.set_room_ring(&room_id, value).await,
             JoinRoom { room_id } => self.join_room(&room_id).await,
             LeaveRoom { room_id } => self.leave_room(&room_id).await,
             JoinByIdOrAlias { room_or_alias, via } => self.join_by_id_or_alias(&room_or_alias, &via).await,

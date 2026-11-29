@@ -106,7 +106,7 @@
    "area": "rings (Voip.cpp, call.rs)",
    "status": "FIXED 5131d6c (DEC10: rings only in a room of at most two joined members; elsewhere a quiet notification with Answer and Decline)",
    "summary": "Anyone who shares any room with the user could make the phone ring.",
-   "test": "tests/cpp/voip ringsOnlyInARoomOfTwo, call.rs rings_only_in_a_room_of_two"
+   "test": "tests/cpp/voip ringsOnlyWhereTheRoomRings, call.rs first_value_from_the_members and seeding_keeps_what_was_kept, lib.rs ring_switches_are_kept (0.8.5)"
   },
   {
    "id": "NET-5",
@@ -591,7 +591,7 @@
    "severity": "low",
    "area": "decision: NET-4",
    "status": "DECIDED 5131d6c",
-   "summary": "Rings only in rooms of two; in groups the notification only.",
+   "summary": "Rings only in rooms of two; in groups the notification only. Replaced in 0.8.5 by the author's per-room switch \"Ring me in this room\" (first value from the members, on in rooms of two; the user's choice after that).",
    "test": ""
   },
   {

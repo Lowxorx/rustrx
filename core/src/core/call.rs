@@ -170,14 +170,51 @@ impl CapabilitiesProvider for CallCapabilities {
 
 /// The event types a starting call rings with: MSC4075 as Element Call
 /// sends it now, its stable name, and the older call.notify.
-/// A call rings the phone only in a room of at most two joined members
-/// (audit 0.8.4 NET-4, the author: "only in rooms of two"); in a bigger
-/// room it is a quiet notification. A direct chat with more members counts
-/// as a group here, unlike the rule for Rustrx's own calls (call_start).
-/// Voip.cpp applies the same number to classic calls (Keys::kRingMaxMembers).
+/// A call rings the phone only where the room's "Ring me in this room" is
+/// on (the author's switch, 0.8.5; before it a fixed rule, audit 0.8.4
+/// NET-4); elsewhere it is a quiet notification. The switch is kept per
+/// room in the account's store (RING_STORE_KEY). A room never set gets it
+/// the first time it is seen joined: on with at most two joined members
+/// (ring_default), and it stays when more join; only the user changes it.
+/// A direct chat with more members counts as a group here, unlike the
+/// rule for Rustrx's own calls (call_start). Classic calls get the answer
+/// on "voip" (`ring`), Voip.cpp rings by it.
 pub(crate) const RING_MAX_MEMBERS: u64 = 2;
 pub(crate) fn rings_in(joined_members: u64) -> bool {
     joined_members <= RING_MAX_MEMBERS
+}
+
+/// The rooms' switches, one JSON map of room id to on, in the state store
+/// (encrypted with it, gone with it at logout).
+const RING_STORE_KEY: &[u8] = b"rustrx.ring.v1";
+
+/// A room's first value, when it is first seen joined; none while its
+/// joined members are not known (0: the server's count has not come).
+pub(crate) fn ring_default(joined: u64) -> Option<bool> {
+    (joined > 0).then(|| rings_in(joined))
+}
+
+/// The rooms of `seen` (id, joined members) that `kept` lacks get their
+/// first value; a room already there keeps its own. True when any was added.
+fn ring_seed_into(kept: &mut HashMap<String, bool>, seen: &[(String, u64)]) -> bool {
+    let mut added = false;
+    for (id, joined) in seen {
+        if kept.contains_key(id) {
+            continue;
+        }
+        if let Some(on) = ring_default(*joined) {
+            kept.insert(id.clone(), on);
+            added = true;
+        }
+    }
+    added
+}
+
+/// This login's switches as read from the store (Core::ring_rooms).
+#[derive(Default)]
+pub(crate) struct RingRooms {
+    generation: u64,
+    rooms: Option<HashMap<String, bool>>,
 }
 
 const RING_TYPES: [&str; 3] = ["org.matrix.msc4075.rtc.notification", "m.rtc.notification", "org.matrix.msc4075.call.notify"];
@@ -257,12 +294,12 @@ impl VoipEvent {
         self.kind == "m.call.invite"
     }
 
-    fn json(&self, room_id: &str, room_name: &str, sender_name: &str, own: bool, is_dm: bool, joined: u64) -> Value {
+    fn json(&self, room_id: &str, room_name: &str, sender_name: &str, own: bool, is_dm: bool, ring: bool) -> Value {
         json!({
             "ev": "voip", "room_id": room_id, "room_name": room_name,
             "type": self.kind, "sender": self.sender, "sender_name": sender_name, "own": own,
             "content": self.content, "event_id": self.event_id, "age_ms": self.age, "is_dm": is_dm,
-            "joined_members": joined,
+            "ring": ring,
         })
     }
 }
@@ -363,10 +400,10 @@ impl Core {
                 .or_else(|| content.get("notify_type"))
                 .and_then(Value::as_str)
                 == Some("ring");
-            // rings only in a room of two (the author, audit 0.8.4 NET-4):
-            // anyone in a group, a public room too, could ring the phone;
-            // there it is the quiet line of a group call
-            let ring = asked_ring && rings_in(room.joined_members_count());
+            // rings only where the room's switch is on (0.8.5, before it
+            // rooms of two, audit 0.8.4 NET-4): elsewhere it is the quiet
+            // line of a group call
+            let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;
             let sender_name = match UserId::parse(sender.as_str()) {
                 Ok(u) => member_name(&room, &u).await,
                 Err(_) => sender.clone(),
@@ -402,14 +439,15 @@ impl Core {
         // particular rings only there (anyone in a big room could ring
         // every member's phone otherwise)
         let is_dm = room.is_direct().await.unwrap_or(false);
-        self.emit_voip(&ev, room.room_id().as_str(), &room_name(room), &sender_name, own, is_dm, room.joined_members_count());
+        let ring = ev.is_invite() && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;
+        self.emit_voip(&ev, room.room_id().as_str(), &room_name(room), &sender_name, own, is_dm, ring);
         Some(ev)
     }
 
     /// "voip", once per event.
-    /// joined: the room's joined members, for the UI's room-of-two rule (rings_in)
+    /// ring: an invite in a room whose switch is on (room_rings)
     pub(crate) fn emit_voip(&self, ev: &VoipEvent, room_id: &str, room_name: &str, sender_name: &str, own: bool, is_dm: bool,
-                            joined: u64) {
+                            ring: bool) {
         {
             let mut seen = self.voip_seen.lock().unwrap_or_else(|e| e.into_inner());
             if !seen.first(ev, room_id, own) {
@@ -419,13 +457,133 @@ impl Core {
                 seen.save(&self.data_dir.join(VOIP_SEEN_FILE));
             }
         }
-        tracing::info!(room = %room_id, kind = %ev.kind, call_id = %ev.call_id(), own, age = ev.age, is_dm, joined, "voip: event");
-        self.emit(ev.json(room_id, room_name, sender_name, own, is_dm, joined));
+        tracing::info!(room = %room_id, kind = %ev.kind, call_id = %ev.call_id(), own, age = ev.age, is_dm, ring, "voip: event");
+        self.emit(ev.json(room_id, room_name, sender_name, own, is_dm, ring));
     }
 
     /// The call id of a call that a push made ring in the room, while it may.
     pub(crate) fn push_ringing(&self, room_id: &str) -> Option<String> {
         self.voip_seen.lock().unwrap_or_else(|e| e.into_inner()).ringing(room_id).map(str::to_owned)
+    }
+
+    /// The rooms' ring switches as the store has them; a store that cannot
+    /// be read is an error, never an empty map (a write after it would lose
+    /// them). A value that does not parse starts again from none.
+    async fn ring_read(client: &Client) -> Result<HashMap<String, bool>> {
+        match client.state_store().get_custom_value(RING_STORE_KEY).await? {
+            Some(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                tracing::info!("ring: kept switches unreadable, starting again: {e}");
+                HashMap::new()
+            })),
+            None => Ok(HashMap::new()),
+        }
+    }
+
+    /// This login's ring switches, read from the store once per login.
+    async fn ring_rooms(&self, client: &Client) -> Result<tokio::sync::MutexGuard<'_, RingRooms>> {
+        let generation = self.generation().await;
+        let mut kept = self.ring_rooms.lock().await;
+        if kept.rooms.is_none() || kept.generation != generation {
+            kept.rooms = Some(Self::ring_read(client).await?);
+            kept.generation = generation;
+        }
+        Ok(kept)
+    }
+
+    /// `change` on the switches as the store has them now, written back
+    /// when it changed any; the copy here follows.
+    async fn ring_write(client: &Client, kept: &mut RingRooms, change: impl FnOnce(&mut HashMap<String, bool>) -> bool) -> Result<()> {
+        let mut rooms = Self::ring_read(client).await?;
+        if change(&mut rooms) {
+            client.state_store().set_custom_value_no_read(RING_STORE_KEY, serde_json::to_vec(&rooms)?).await?;
+        }
+        kept.rooms = Some(rooms);
+        Ok(())
+    }
+
+    /// The joined rooms of `ids` without a switch get their first value
+    /// (ring_default); the room list's, so an install from before 0.8.5
+    /// takes its rooms' values from their members at its first start.
+    pub(crate) async fn ring_seed<'a>(&self, client: &Client, ids: impl Iterator<Item = &'a OwnedRoomId>) {
+        let mut kept = match self.ring_rooms(client).await {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::info!("ring: switches not read: {e}");
+                return;
+            }
+        };
+        let seen: Vec<(String, u64)> = {
+            let Some(rooms) = kept.rooms.as_ref() else { return };
+            ids.filter(|id| !rooms.contains_key(id.as_str()))
+                .filter_map(|id| client.get_room(id))
+                .filter(|r| r.state() == RoomState::Joined && ring_default(r.joined_members_count()).is_some())
+                .map(|r| (r.room_id().to_string(), r.joined_members_count()))
+                .collect()
+        };
+        if seen.is_empty() {
+            return;
+        }
+        match Self::ring_write(client, &mut kept, |rooms| ring_seed_into(rooms, &seen)).await {
+            Ok(()) => {
+                let on = seen.iter().filter(|(_, j)| rings_in(*j)).count();
+                tracing::info!(rooms = seen.len(), on, "ring: first values kept");
+            }
+            Err(e) => tracing::info!("ring: first values not kept: {e}"),
+        }
+    }
+
+    /// Whether a call in the room rings: its switch. A joined room without
+    /// one gets its first value now (an invite can come before the room
+    /// list, and a push-woken process has none); while its members are not
+    /// known, or the store cannot be read, 0.8.4's rule decides.
+    pub(crate) async fn room_rings(&self, client: &Client, room_id: &str, joined: u64) -> bool {
+        let mut kept = match self.ring_rooms(client).await {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::info!("ring: switches not read: {e}");
+                return rings_in(joined);
+            }
+        };
+        if let Some(on) = kept.rooms.as_ref().and_then(|r| r.get(room_id)) {
+            return *on;
+        }
+        let joined_here = RoomId::parse(room_id)
+            .ok()
+            .and_then(|id| client.get_room(&id))
+            .is_none_or(|r| r.state() == RoomState::Joined);
+        if joined_here && ring_default(joined).is_some() {
+            let seen = [(room_id.to_owned(), joined)];
+            match Self::ring_write(client, &mut kept, |rooms| ring_seed_into(rooms, &seen)).await {
+                Ok(()) => tracing::info!(room = %room_id, joined, on = rings_in(joined), "ring: first value kept"),
+                Err(e) => tracing::info!("ring: first value not kept: {e}"),
+            }
+            if let Some(on) = kept.rooms.as_ref().and_then(|r| r.get(room_id)) {
+                return *on;
+            }
+        }
+        rings_in(joined)
+    }
+
+    /// "room_ring": the room's switch.
+    pub(crate) async fn room_ring(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let on = self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;
+        self.emit(json!({"ev": "room_ring", "room_id": room.room_id().as_str(), "ring": on}));
+        Ok(())
+    }
+
+    /// The user's choice for the room's switch, kept for good; "room_ring".
+    pub(crate) async fn set_room_ring(&self, room_id: &str, on: bool) -> Result<()> {
+        let room = self.room(room_id).await?;
+        self.ring_set(&room.client(), room.room_id().as_str(), on).await?;
+        tracing::info!(room = %room.room_id(), on, "ring: set");
+        self.room_ring(room_id).await
+    }
+
+    pub(crate) async fn ring_set(&self, client: &Client, room_id: &str, on: bool) -> Result<()> {
+        let mut kept = self.ring_rooms(client).await?;
+        let id = room_id.to_owned();
+        Self::ring_write(client, &mut kept, |rooms| rooms.insert(id, on) != Some(on)).await
     }
 
     /// One m.call.* event from the UI's call, sent like any event (so
@@ -804,29 +962,62 @@ mod tests {
         assert_eq!(ev.age, 1234);
         assert_eq!(ev.call_id(), "c1");
         assert!(ev.is_invite());
-        let j = ev.json("!r:b", "Room", "Them", false, true, 2);
+        let j = ev.json("!r:b", "Room", "Them", false, true, true);
         for k in ["ev", "room_id", "room_name", "type", "sender", "sender_name", "own", "content", "event_id", "age_ms", "is_dm",
-                  "joined_members"] {
+                  "ring"] {
             assert!(j.get(k).is_some(), "{k}");
         }
         assert_eq!(j["ev"], "voip");
         assert_eq!(j["age_ms"], 1234);
-        assert_eq!(j["joined_members"], 2);
+        assert_eq!(j["ring"], true);
         // no server age: from its timestamp, which is long ago here
         let old = voip(json!({"type": "m.call.hangup", "event_id": "$h", "sender": "@a:b", "origin_server_ts": 1,
                               "content": {"call_id": "c1"}})).unwrap();
         assert!(old.age > 1_000_000);
     }
 
-    /// A ring rings only in a room of two; three or more joined members
-    /// make it the quiet group line (NET-4).
+    /// A room's first value: on in a room of two, off from three joined
+    /// members, none while the count is not known.
     /// Planted-bug: RING_MAX_MEMBERS = 3, or rings_in returning true.
+    /// Planted-bug: ring_default without the `joined > 0` (an unknown count
+    /// would keep a big room ringing for good).
     #[test]
-    fn rings_only_in_a_room_of_two() {
+    fn first_value_from_the_members() {
         assert!(rings_in(1));
         assert!(rings_in(2));
         assert!(!rings_in(3));
         assert!(!rings_in(500));
+        assert_eq!(ring_default(0), None);
+        assert_eq!(ring_default(1), Some(true));
+        assert_eq!(ring_default(2), Some(true));
+        assert_eq!(ring_default(3), Some(false));
+    }
+
+    /// Seeding adds the rooms it lacks and never touches a kept value: a
+    /// room of two that grew keeps ringing, a user's choice stays.
+    /// Planted-bug: `kept.insert` without the contains_key check.
+    #[test]
+    fn seeding_keeps_what_was_kept() {
+        let mut kept: HashMap<String, bool> = HashMap::new();
+        assert!(ring_seed_into(&mut kept, &[("!two".into(), 2), ("!big".into(), 40), ("!unknown".into(), 0)]));
+        assert_eq!(kept.get("!two"), Some(&true));
+        assert_eq!(kept.get("!big"), Some(&false));
+        assert_eq!(kept.get("!unknown"), None);
+        // a third member joined the room of two; the user turned the big one on
+        kept.insert("!big".into(), true);
+        assert!(!ring_seed_into(&mut kept, &[("!two".into(), 3), ("!big".into(), 40)]));
+        assert_eq!(kept.get("!two"), Some(&true));
+        assert_eq!(kept.get("!big"), Some(&true));
+        // the user turned the room of two off: a later seed keeps it off
+        kept.insert("!two".into(), false);
+        assert!(!ring_seed_into(&mut kept, &[("!two".into(), 1)]));
+        assert_eq!(kept.get("!two"), Some(&false));
+        // the unknown one, once its count came
+        assert!(ring_seed_into(&mut kept, &[("!unknown".into(), 7)]));
+        assert_eq!(kept.get("!unknown"), Some(&false));
+        // the stored form reads back as written
+        let bytes = serde_json::to_vec(&kept).unwrap();
+        assert_eq!(serde_json::from_slice::<HashMap<String, bool>>(&bytes).unwrap(), kept);
     }
 
     /// TEST ONLY dev_ring's invite rings as a real one would: an invite, age

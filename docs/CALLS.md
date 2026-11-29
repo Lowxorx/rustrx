@@ -15,14 +15,22 @@ the second.
 carries them (`voip_send`, the `voip` event, `turn_server`; docs/PROTOCOL.md);
 the state machine is `src/Voip.cpp`. In an encrypted room the events go
 encrypted like messages. A ring needs a direct chat or the invite naming
-us, and it rings only in a room of at most two joined members (audit
-0.8.4 NET-4, the author's rule; the core's `rings_in` and the `voip`
-event's `joined_members`): in a bigger room anyone there could ring the
-phone, so a classic call there is quiet, its notification posted as a
-message's (no ringtone, normal urgency, no call page) with Answer and
-Decline, and an Element Call ring becomes the group call's quiet line
-("Call in %1"). A call that rings takes the line from a quiet one,
-which hears `user_busy` and leaves a missed call. A direct chat with a third member counts as a group here,
+us, and it rings only where the room's "Ring me in this room" is on
+(0.8.5, the author's switch on the room's page; the core's `room_rings`
+and the `voip` event's `ring`). Where it is off, a classic call is quiet,
+its notification posted as a message's (no ringtone, normal urgency, no
+call page) with Answer and Decline, and an Element Call ring becomes the
+group call's quiet line ("Call in %1"). The switch is kept per account
+and room on this device (the state store, `rustrx.ring.v1`), never on
+the server. A room the user never set gets its value the first time
+Rustrx sees it joined with a known count: on with at most two joined
+members (0.8.4's fixed rule, audit NET-4, `ring_default`), off otherwise,
+and it is stored then, so a third member joining later changes nothing.
+The room list seeds every room it shows (on an install from before
+0.8.5 at its first start, from the rooms' members then); a ring in a
+room not seeded yet seeds it on the spot, in the stand-in and a
+push-woken process alike. A call that rings takes the line from a quiet one,
+which hears `user_busy` and leaves a missed call. A direct chat with a third member counts as a group for the first value,
 unlike the rule for Rustrx's own calls (`call_start`). It rings for what
 is left of its lifetime (the lifetime less the
 event's age), at most two minutes whatever its sender says: the engine,

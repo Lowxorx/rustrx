@@ -460,6 +460,35 @@ mod tests {
         (Box::leak(Box::new(core::Core::new(rt.handle().clone(), None, dir, emitter))), sink)
     }
 
+    /// The rooms' ring switches go to the store and back: a room first seen
+    /// with two members keeps ringing at five, one seen with forty stays
+    /// quiet at one, an unknown count keeps nothing, the user's choice
+    /// stays, and another core on the same store (another process) reads
+    /// them all. Planted-bug: room_rings deciding from the count each time.
+    /// Planted-bug: ring_set kept in memory only.
+    #[test]
+    fn ring_switches_are_kept() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let (core, _) = test_core_on(&rt);
+        let (other, _) = test_core_on(&rt);
+        rt.block_on(async {
+            let client = matrix_sdk::Client::builder().homeserver_url("http://127.0.0.1:9").build().await.unwrap();
+            assert!(core.room_rings(&client, "!two:x", 2).await);
+            assert!(core.room_rings(&client, "!two:x", 5).await);
+            assert!(!core.room_rings(&client, "!big:x", 40).await);
+            assert!(!core.room_rings(&client, "!big:x", 1).await);
+            // not known yet: 0.8.4's rule for now, nothing kept
+            assert!(core.room_rings(&client, "!new:x", 0).await);
+            assert!(!core.room_rings(&client, "!new:x", 9).await);
+            core.ring_set(&client, "!two:x", false).await.unwrap();
+            core.ring_set(&client, "!big:x", true).await.unwrap();
+            assert!(!core.room_rings(&client, "!two:x", 2).await);
+            assert!(other.room_rings(&client, "!big:x", 40).await);
+            assert!(!other.room_rings(&client, "!two:x", 1).await);
+            assert!(!other.room_rings(&client, "!new:x", 1).await);
+        });
+    }
+
     fn wait_for_event(sink: &Sink) -> Vec<Value> {
         let deadline = Instant::now() + Duration::from_secs(5);
         while sink.lock().unwrap().is_empty() && Instant::now() < deadline {

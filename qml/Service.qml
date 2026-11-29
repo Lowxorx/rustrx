@@ -356,7 +356,7 @@ Item {
     // ringtone (lipstick plays its feedback while it is shown), Answer and
     // Decline; it goes when it expires, is answered or declined, the call
     // ends, or the room is opened. A group call's start only notifies.
-    // quiet: a classic call in a room of more than two (audit 0.8.4 NET-4),
+    // quiet: a classic call in a room whose "Ring me in this room" is off,
     // its line with Answer and Decline as a message's, no ringtone, no page
     property var ringing: ({})
     function ringCall(account, roomId, roomName, senderName, ring, eventId, expiresMs, quiet) {

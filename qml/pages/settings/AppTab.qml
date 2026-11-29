@@ -379,6 +379,14 @@ SilicaFlickable {
             onClicked: app.settings.forceCallUi = !app.settings.forceCallUi
         }
 
+        // which of a message's entries its long-press menu shows, and in
+        // which order; the rest behind its More… (the author's ask, 0.8.5)
+        LinkRow {
+            //% "Longpress option order"
+            text: qsTrId("rustrx-la-menu-order")
+            onClicked: pageStack.push(Qt.resolvedUrl("MenuOrderPage.qml"))
+        }
+
         // what Rustrx keeps on this phone
         //% "Storage"
         SectionHeader { text: qsTrId("rustrx-se-storage") }

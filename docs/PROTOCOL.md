@@ -97,6 +97,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `set_notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, other: the account's default) | `notification_mode` |
 | `set_account_notifications` | `enabled` (false: the server's master rule on, nothing notifies) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
+| `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
 | `join_room` / `leave_room` | `room_id` | `rooms` |
 | `join_by_id_or_alias` | `room_or_alias`, `via?` | `joined` |
 | `create_dm` | `user_id` | `dm_ready` |
@@ -222,6 +223,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `space_banned` | `space_id`, `user_id`, `rooms` (banned in), `skipped` (no power, or not joined) |
 | `redact_progress` | `room_id`, `user_id`, `done`, `total`, `finished` |
 | `notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, `default`) |
+| `room_ring` | `room_id`, `ring` (the room's "Ring me in this room") |
 | `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`); after every `logged_in` and on every change |
 | `joined` | `room_id` |
 | `dm_ready` | `room_id`, `user_id` |
@@ -257,9 +259,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `call_url` | `room_id`, `url` (Element Call, for the WebView) |
 | `call_message` | `data` (for the page) |
 | `call_ended` | `room_id` |
-| `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring and the room has at most two joined members, NET-4; else the quiet line of a group call), `event_id`, `expires_ms` |
+| `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring and the room's "Ring me in this room" is on; else the quiet line of a group call), `event_id`, `expires_ms` |
 | `calls_allowed` | `room_id` |
-| `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `joined_members` (the room's joined members: more than two make an invite quiet, NET-4) |
+| `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `ring` (an invite in a room whose "Ring me in this room" is on; false makes it quiet, and false on every other type) |
 | `voip_sent` | `room_id`, `type`, `call_id` (from the content, "" without), `event_id` |
 | `turn_server` | `username`, `password`, `uris` (empty when the server has no TURN or the request failed), `ttl` (seconds) |
 | `log` | `line` (a log line; the sandbox drops stderr, the UI puts it in the journal) |

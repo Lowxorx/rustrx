@@ -55,6 +55,9 @@ Page {
     }
 
     function tabTitle(kind) {
+        //: the Settings tab's name with more than one account
+        //% "Accounts"
+        if (kind === "account" && rustrx.accounts.length > 1) return qsTrId("rustrx-he-settings-accounts")
         //% "Account"
         if (kind === "account") return qsTrId("rustrx-he-settings-account")
         //% "Privacy"

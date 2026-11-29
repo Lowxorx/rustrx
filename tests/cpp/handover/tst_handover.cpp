@@ -78,7 +78,7 @@ private slots:
         const QVariantMap voip = h.takePendingVoip();
         QCOMPARE(voip.value("call_id").toString(), QStringLiteral("1700000000000abc"));
         QCOMPARE(voip.value("answer").toBool(), true);
-        // a call in a room of more than two stays quiet in the app (NET-4)
+        // a call in a room that does not ring stays quiet in the app
         // Planted-bug: "quiet" left out of isRinging's keys (the handover refused)
         QCOMPARE(voip.value("quiet").toBool(), true);
         // the caller's candidates that came while it rang

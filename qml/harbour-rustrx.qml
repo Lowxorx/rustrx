@@ -369,7 +369,7 @@ ApplicationWindow {
             var s = rustrx.voip.state
             if (s === app.lastVoipState) return
             app.lastVoipState = s
-            // a call in a room of more than two rings as its notification only (NET-4)
+            // a call in a room that does not ring comes as its notification only
             if (s === "incoming") { if (!rustrx.voip.quiet) app.ringUp(null) }
             else if (s === "connecting" || s === "connected") app.showVoip()
         }
@@ -478,7 +478,7 @@ ApplicationWindow {
     // a call rings or runs: its page
     Connections {
         target: Qt.application
-        // (a quiet one in a group room keeps to its notification, NET-4)
+        // (a quiet one, in a room that does not ring, keeps to its notification)
         onActiveChanged: if (Qt.application.active && rustrx.voip.state !== "idle"
                                  && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet)) app.showVoip()
     }
@@ -772,7 +772,7 @@ ApplicationWindow {
         //% "Changing the room's settings"
         case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption":
         case "set_directory_visibility": case "set_user_level": case "set_level": case "set_server_acl":
-        case "set_aliases": case "add_alias": case "remove_alias": return qsTrId("rustrx-la-act-settings")
+        case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": return qsTrId("rustrx-la-act-settings")
         default: return ""
         }
     }

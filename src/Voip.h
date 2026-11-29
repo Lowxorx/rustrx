@@ -66,8 +66,8 @@ class Voip : public QObject
     // "invite_timeout", "ice_failed", "user_media_failed", "send_failed",
     // "replaced" (a quiet ring that gave way to one that rings)
     Q_PROPERTY(QString endReason READ endReason NOTIFY changed)
-    // the call that rings here came in a room of more than two (audit 0.8.4
-    // NET-4): its notification only, with no ringtone and no call page
+    // the call came in a room whose "Ring me in this room" is off (the
+    // core's `ring`): its notification only, with no ringtone and no call page
     Q_PROPERTY(bool quiet READ quiet NOTIFY changed)
 
 public:

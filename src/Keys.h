@@ -257,9 +257,6 @@ static const int kLogCheckEveryLines = 50;
 static const int kVoipInviteLifetimeMs = 60000;
 // an incoming invite rings at most this long, whatever its sender says
 static const int kVoipInviteLifetimeMaxMs = 120000;
-// a call rings the phone only in a room of at most this many joined
-// members (audit 0.8.4 NET-4; the core's RING_MAX_MEMBERS, call.rs)
-static const int kRingMaxMembers = 2;
 // the caller waits this much past its invite's lifetime before it gives up:
 // an answer sent just in time is still on its way (7 to 10 s across
 // federation were measured, and the timer starts before the invite is out)

@@ -82,24 +82,6 @@ QStringList Voip::mids(const QString &sdp)
     return out;
 }
 
-// GStreamer at the first call, not at every start (it read its registry
-// and checked every plugin before the window came, in every process; the
-// voice recorder moved to first use for the same reason)
-static void ensureGst()
-{
-    // started by QtMultimedia before: its ranks set again all the same
-    if (gst_is_initialized()) {
-        GstGuard::demote();
-        return;
-    }
-    QElapsedTimer t;
-    t.start();
-    gst_init(nullptr, nullptr);
-    GstGuard::demote();
-    qInfo().noquote() << "voip: GStreamer set up in" << t.elapsed() << "ms";
-    Perf::mark("gst", -1, QStringLiteral("ms=%1").arg(t.elapsed()));
-}
-
 Voip::Voip(QObject *parent) : QObject(parent)
 {
     m_candidateTimer.setSingleShot(true);
@@ -490,7 +472,7 @@ void Voip::takeRinging(const QVariantMap &invite)
     m_peerName = invite.value("peer_name").toString();
     // bound to the caller as in the stand-in: others in the room cannot end it
     m_peerUser = invite.value("peer_user").toString();
-    // quiet in the stand-in, quiet here (a room of more than two)
+    // quiet in the stand-in, quiet here (a room that does not ring)
     m_quiet = invite.value("quiet").toBool();
     m_endReason.clear();
     m_declinedElsewhere = false;
@@ -546,10 +528,10 @@ void Voip::handleEvent(const QVariantMap &ev)
             qInfo() << "voip: invite too old" << age << lifetime;
             return;
         }
-        // rings only in a room of two (audit 0.8.4 NET-4, as the core's
-        // rings_in for Element Call): in a bigger one anyone could ring the
-        // phone, so there it is its notification only, still answerable
-        const bool quiet = ev.value("joined_members").toLongLong() > Keys::kRingMaxMembers;
+        // rings only where the room's "Ring me in this room" is on (the
+        // core's room_rings, for Element Call too): elsewhere it is its
+        // notification only, still answerable
+        const bool quiet = !ev.value("ring").toBool();
         // a quiet one gives way to one that rings: else anyone in a group
         // could keep the line busy for a real caller, unseen
         if (m_state == QLatin1String("incoming") && m_quiet && !quiet && callId != m_callId) {
@@ -579,7 +561,7 @@ void Voip::handleEvent(const QVariantMap &ev)
         m_declinedElsewhere = false;
         m_quiet = quiet;
         if (m_quiet)
-            qInfo() << "voip: invite in a room of more than" << Keys::kRingMaxMembers << "members, not ringing";
+            qInfo() << "voip: invite in a room that does not ring, not ringing";
         m_inviteTimer.start(int(lifetime - age));
         setState(QStringLiteral("incoming"));
         emit incoming(m_roomId, ev.value("room_name").toString(), m_peerName, int(lifetime - age));
@@ -643,7 +625,7 @@ bool Voip::startPipeline()
 {
     stopPipeline();
     // every GStreamer object of a call is made below
-    ensureGst();
+    GstGuard::start();
     m_pipeGen.ref();
     m_farLinked.store(0);
     const QString source = m_testTone

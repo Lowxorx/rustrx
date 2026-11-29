@@ -88,7 +88,8 @@ its own, and shows them apart or all in one list.
 - Conversations with text in markdown, replies that quote what they answer,
   spoilers (covered until tapped; `||text||` sends one), reactions, images, videos, audio, files, stickers, polls, locations and
   state events. A long press shows reactions and the four usual actions,
-  the rest on a "More…" page: your own messages can be edited or removed;
+  the rest on a "More…" page (which ones and in which order: Settings >
+  App > Longpress option order): your own messages can be edited or removed;
   messages can be forwarded to another room, reported, copied as a link or
   shown as source, and a running upload can be cancelled. A message that
   did not go out says so in red; a tap sends it again. A double tap on a
@@ -119,9 +120,10 @@ its own, and shows them apart or all in one list.
   lock screen, where it is answered without unlocking. It is answered with
   a swipe, from its notification (also with Rustrx closed, and with push)
   or from the cover; Settings > App > Behaviour > "Force Call UI in front
-  on incoming calls" turns the full-screen page off. Calls ring only in
-  rooms of two; in a group a call is a quiet notification with Answer and
-  Decline. A call nobody answered leaves one "Missed call" notification. A
+  on incoming calls" turns the full-screen page off. Each room's page has
+  "Ring me in this room": on, a call there rings; off, it is a quiet
+  notification with Answer and Decline. It starts on in rooms of two and
+  off in groups, and stays as it is when more people join. A call nobody answered leaves one "Missed call" notification. A
   second call is told you are busy. By default only through the server's
   relay, so the other side never sees the phone's address. How the
   earpiece works on Sailfish OS: docs/CALLS.md.
@@ -135,7 +137,8 @@ its own, and shows them apart or all in one list.
   it); custom emoji and stickers from Matrix image packs, "Add to my
   emoji" for one you see; reactions with any text.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
-  a picture or file, or record a voice message (Ogg/Opus). Pictures go out
+  a picture or file, or record a voice message (Ogg/Opus; it records at
+  once, with Pause, Discard and Send on the recorder). Pictures go out
   upright and scaled down, with the composer text as caption, and show in
   the room at once with their upload progress. Pictures open in a viewer
   with pinch zoom and saving to Downloads.

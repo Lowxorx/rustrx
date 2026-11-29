@@ -434,6 +434,11 @@
         <source>Pictures and files you opened are kept unencrypted. Clear them in the App tab.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-he-settings-accounts">
+        <source>Accounts</source>
+        <extracomment>the Settings tab&apos;s name with more than one account</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-he-settings-account">
         <source>Account</source>
         <translation type="unfinished"></translation>
@@ -748,6 +753,11 @@
     </message>
     <message id="rustrx-la-low-priority-desc">
         <source>Sorted below the other rooms.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-ring-room">
+        <source>Ring me in this room</source>
+        <extracomment>switch on a room&apos;s page: whether calls in this room ring the phone</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-se-members" numerus="yes">
@@ -1083,12 +1093,19 @@
         <source>Record a voice message</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-voice-recording">
-        <source>Recording, tap to stop</source>
+    <message id="rustrx-la-voice-failed">
+        <source>Recording failed</source>
+        <extracomment>under the voice message recorder when no message came with the failure</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-voice-tap">
-        <source>Tap to record</source>
+    <message id="rustrx-la-voice-paused">
+        <source>Paused</source>
+        <extracomment>the voice message recorder&apos;s state, its recording paused</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voice-recording">
+        <source>Recording</source>
+        <extracomment>the voice message recorder&apos;s state, while it records</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-discard">
@@ -3608,6 +3625,19 @@
     <message id="rustrx-la-ver-done-other">
         <source>Verified. %1 is now shown as verified here.</source>
         <extracomment>%1 the person&apos;s name or user ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-menu-order">
+        <source>Longpress option order</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-menu-order-hint">
+        <source>Hold an entry, then drag it. Those above More… are in the long-press menu, the others on its More… page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-order-emoji">
+        <source>Add custom emoji</source>
+        <extracomment>order page: the entries that add a message&apos;s custom emoji to one&apos;s own</extracomment>
         <translation type="unfinished"></translation>
     </message>
 </context>

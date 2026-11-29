@@ -18,8 +18,9 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 
-// A voice message: tap to start, tap to stop, then send or throw away.
-// Leaving the page without sending throws it away.
+// A voice message: recording from the moment the page opens; Pause (and
+// Resume), Discard and Send right under it (Tealk). Leaving the page
+// without sending throws it away.
 Page {
     id: page
 
@@ -27,47 +28,54 @@ Page {
     // the room's composer: a drafted message goes along as the caption
     property var takeCaption
     property bool sent
-    // counted from the tap: the recorder reports its duration a few seconds late
-    property real startedAt: 0
-    property real elapsed: 0
-    // the page's own state from the tap: the recorder reports "recording" a
-    // second or two late and keeps the previous recording's duration until
-    // then, so neither is shown
-    property bool recorded
-    property bool active
-    readonly property real shownMs: elapsed
+    // Send pressed: the recorder closes the file, then it goes
+    property bool sending
+    property bool started
+    readonly property bool live: voice.recording && !voice.paused && !sending
 
-    function toggle() {
-        if (active) {
-            active = false
-            voice.stop()
-            return
+    // once the page is in place: GStreamer's set-up stalled the push
+    onStatusChanged: {
+        if (status === PageStatus.Active && !started) {
+            started = true
+            voice.start()
         }
-        elapsed = 0
-        startedAt = Date.now()
-        recorded = true
-        active = true
-        voice.start()
     }
 
-    Timer {
-        interval: 100
-        repeat: true
-        running: page.active
-        onTriggered: page.elapsed = Date.now() - page.startedAt
+    function togglePause() {
+        if (voice.paused)
+            voice.resume()
+        else
+            voice.pause()
     }
 
-    // a finished recording is sent or discarded by its buttons: a back
-    // swipe threw it away without a word (0.8 audit)
-    backNavigation: !(recorded && !active && !sent && !voice.recording && voice.path.length > 0)
+    function send() {
+        sending = true
+        voice.finish()
+    }
+
+    Connections {
+        target: voice
+        onFinished: {
+            if (!page.sending)
+                return
+            rustrx.sendVoice(page.roomId, path, durationMs, page.takeCaption ? page.takeCaption() : "")
+            page.sent = true
+            pageStack.pop()
+        }
+        // a failure while the file was being closed: the buttons back
+        onStateChanged: if (page.sending && voice.error.length) page.sending = false
+    }
+
+    // a recording is sent or discarded by its buttons: a back swipe threw
+    // it away without a word (0.8 audit)
+    backNavigation: !voice.recording && !sending
 
     Component.onDestruction: if (!sent) voice.discard()
 
-    // debug: record three seconds by itself (unattended tests)
+    // debug: pause after 1.5 s and resume a second later (unattended tests)
     DebugValue { id: debugRecord; name: "debugRecord"; defaultValue: false }
-    Timer { running: debugRecord.value === true; interval: 500; onTriggered: { page.toggle(); debugShot.start() } }
-    Timer { id: debugShot; interval: 1500; onTriggered: debugStop.start() }
-    Timer { id: debugStop; interval: 1500; onTriggered: page.toggle() }
+    Timer { running: debugRecord.value === true && page.started; interval: 1500; onTriggered: { voice.pause(); debugResume.start() } }
+    Timer { id: debugResume; interval: 1000; onTriggered: voice.resume() }
 
     Column {
         anchors.centerIn: parent
@@ -76,13 +84,15 @@ Page {
 
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Format.formatDuration(page.shownMs / 1000, Formatter.DurationShort)
+            // what was heard, the pauses not counted (the recorder counts it)
+            text: Format.formatDuration(voice.duration / 1000, Formatter.DurationShort)
             font.pixelSize: Theme.fontSizeHuge
-            color: page.active ? Theme.highlightColor : Theme.primaryColor
+            color: page.live ? Theme.highlightColor : Theme.primaryColor
         }
 
         // the record button, with the tuning fork's ripple from Beatfork:
-        // two rings grow out of it and fade, every 1.2 s while recording
+        // two rings grow out of it and fade, every 1.2 s while recording;
+        // a tap pauses and resumes, as the Pause button does
         Item {
             id: button
             anchors.horizontalCenter: parent.horizontalCenter
@@ -93,7 +103,7 @@ Page {
             Timer {
                 interval: 1200
                 repeat: true
-                running: page.active
+                running: page.live
                 triggeredOnStart: true
                 onTriggered: button.rippleCount++
             }
@@ -133,18 +143,19 @@ Page {
                     }
                 }
             }
-            onRippleCountChanged: if (page.active) { ripple1Anim.restart(); ripple2Anim.restart() }
+            onRippleCountChanged: if (page.live) { ripple1Anim.restart(); ripple2Anim.restart() }
 
             BackgroundItem {
                 anchors.centerIn: parent
                 width: parent.width * 0.8
                 height: width
                 _showPress: false
-                onClicked: page.toggle()
+                enabled: voice.recording && !page.sending
+                onClicked: page.togglePause()
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
-                    color: page.active || parent.pressed ? Theme.highlightColor : Theme.rgba(Theme.highlightColor, Theme.opacityLow)
+                    color: page.live || parent.pressed ? Theme.highlightColor : Theme.rgba(Theme.highlightColor, Theme.opacityLow)
                 }
             }
         }
@@ -156,34 +167,39 @@ Page {
             color: voice.error.length ? Theme.errorColor : Theme.secondaryHighlightColor
             font.pixelSize: Theme.fontSizeSmall
             text: voice.error.length ? voice.error
-                  //% "Recording, tap to stop"
-                  : page.active ? qsTrId("rustrx-la-voice-recording")
-                  //% "Tap to record"
-                  : qsTrId("rustrx-la-voice-tap")
+                  //: the voice message recorder's state, its recording paused
+                  //% "Paused"
+                  : voice.paused ? qsTrId("rustrx-la-voice-paused")
+                  //: the voice message recorder's state, while it records
+                  //% "Recording"
+                  : qsTrId("rustrx-la-voice-recording")
         }
 
-        // opposite answers far apart; the row keeps its room while hidden,
-        // so the timer and the record button do not jump when it comes
-        // (0.8 audit)
-        ButtonLayout {
-            readonly property bool shown: page.recorded && !page.active && !voice.recording && voice.path.length > 0
+        // as Sailfish's media player lays out its controls: three icon
+        // buttons a third of the width each, the toggle in the middle;
+        // the opposite answers at the two ends (0.8 audit)
+        Row {
             width: parent.width
-            columnSpacing: Theme.paddingLarge * 2
-            rowSpacing: Theme.paddingLarge
-            opacity: shown ? 1 : 0
-            enabled: shown
-            Button {
-                //% "Discard"
-                text: qsTrId("rustrx-bt-discard")
-                onClicked: { voice.discard(); page.elapsed = 0; page.recorded = false }
-            }
-            Button {
-                text: qsTrId("rustrx-bt-send")
+            enabled: !page.sending
+            IconButton {
+                width: parent.width / 3
+                icon.source: "image://theme/icon-m-delete"
                 onClicked: {
-                    rustrx.sendVoice(page.roomId, voice.path, page.elapsed, page.takeCaption ? page.takeCaption() : "")
-                    page.sent = true
+                    voice.discard()
                     pageStack.pop()
                 }
+            }
+            IconButton {
+                width: parent.width / 3
+                enabled: voice.recording
+                icon.source: voice.paused ? "image://theme/icon-m-play" : "image://theme/icon-m-pause"
+                onClicked: page.togglePause()
+            }
+            IconButton {
+                width: parent.width / 3
+                enabled: voice.recording
+                icon.source: "image://theme/icon-m-send"
+                onClicked: page.send()
             }
         }
     }

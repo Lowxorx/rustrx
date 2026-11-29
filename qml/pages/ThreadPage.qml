@@ -42,6 +42,31 @@ Page {
         rustrx.closeThread()
     }
 
+    // a message's Reply, Edit or Save from its More… page, where the row
+    // may be gone (MessageActionsPage; the row's own Save shows its spinner)
+    function messageAction(key, info) {
+        if (key === "save") {
+            savingId = info.eventId
+            rustrx.exportMedia(info.roomId, info.eventId)
+            return
+        }
+        if (!composer) return
+        if (key === "reply") composer.reply(info.eventId, info.sender + ": " + info.body)
+        else if (key === "edit") composer.edit(info.eventId, info.body)
+        else return
+        composer.field.forceActiveFocus()
+    }
+    property string savingId
+    Connections {
+        target: page.savingId.length ? rustrx : null
+        onMediaExported: {
+            if (eventId !== page.savingId) return
+            page.savingId = ""
+            Notices.show(qsTrId("rustrx-no-saved").arg(path))
+        }
+        onErrorOccurred: if (cmd === "get_media") page.savingId = ""
+    }
+
     // what is shown here is read: a threaded read receipt, which the thread
     // lines here and in the other clients go by
     function markSeen() {

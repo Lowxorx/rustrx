@@ -45,6 +45,9 @@ QtObject {
     // goes over the lock screen; off: the ring is its notification only
     // (App > Behaviour; the author's opt-out). Read by every process
     property alias forceCallUi: look.forceCallUi
+    // the message menu's entries in order, "more" the line before those on
+    // its More… page; "" the default (menu-order.js, App > Behaviour)
+    property alias messageMenuOrder: look.messageMenuOrder
     // the kind of tab the main page was left on
     property alias lastTabKind: look.lastTabKind
 
@@ -114,6 +117,7 @@ QtObject {
         property bool gifAutoplay: true
         property bool gifLoop: false
         property bool forceCallUi: true
+        property string messageMenuOrder: ""
         property string lastTabKind: "rooms"
         property bool notifyReply: true
         property bool notifyReactions: true

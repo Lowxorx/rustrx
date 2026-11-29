@@ -727,6 +727,7 @@ def test_connections_handle_signals_of_their_target():
     known = {"rustrx": _signals("src/Rustrx.h"), "rustrx.voip": voip, "page.call": voip,
              "rustrx.rooms": rooms, "rustrx.people": rooms, "rustrx.spaces": rooms, "rustrx.all": rooms,
              "rustrx.timeline": timeline, "rustrx.thread": timeline,
+             "voice": _signals("src/VoiceRecorder.h"),
              "Qt.application": {"activeChanged", "stateChanged", "aboutToQuit"}}
     bad = []
     seen = set()
@@ -765,7 +766,7 @@ def test_connections_handle_signals_of_their_target():
             i += 1
     assert not bad, bad
     # the parser reaches every kind it knows (a parser that finds nothing passes too)
-    assert {"rustrx", "rustrx.voip", "page.call", "rustrx.rooms", "Qt.application"} <= seen, seen
+    assert {"rustrx", "rustrx.voip", "page.call", "rustrx.rooms", "voice", "Qt.application"} <= seen, seen
 
 def test_every_translation_has_its_source_text():
     """Each message in the .ts carries the English text (the //% line);
@@ -901,17 +902,27 @@ def test_a_notification_reply_goes_to_the_app():
     assert "!rustrx.push.blocked" in via, via
 
 
-def test_rings_only_in_a_room_of_two():
-    """An Element Call ring rings only where the room has at most two
-    joined members (audit 0.8.4 NET-4): the handler applies rings_in to
-    the room's count, and a classic invite carries the count to Voip.
-    Planted-bug: `let ring = asked_ring;` in the handler."""
+def test_rings_only_where_the_room_rings():
+    """A call rings only where the room's "Ring me in this room" is on
+    (0.8.5; before it rooms of two, audit 0.8.4 NET-4): the Element Call
+    handler, the sync's classic invites and the push-woken process's all
+    ask room_rings, Voip rings by the "voip" event's ring, the room list
+    seeds the switches, and the room's page shows and sets it.
+    Planted-bug: `let ring = asked_ring;` in the handler.
+    Planted-bug: the push path back on `item.joined_members_count` alone."""
     call = read("core/src/core/call.rs")
-    assert "let ring = asked_ring && rings_in(room.joined_members_count());" in call
-    assert '"joined_members": joined' in call
-    assert "item.joined_members_count" in read("core/src/core/push.rs")
-    assert 'ev.value("joined_members").toLongLong() > Keys::kRingMaxMembers' in read("src/Voip.cpp")
-    assert re.search(r"RING_MAX_MEMBERS: u64 = 2;", call) and re.search(r"kRingMaxMembers = 2;", read("src/Keys.h"))
+    assert "let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;" in call
+    assert "let ring = ev.is_invite() && self.room_rings(&room.client()" in call
+    assert '"ring": ring,' in call and '"joined_members"' not in call
+    assert "let ring = ev.is_invite() && self.room_rings(&client, room_id.as_str(), item.joined_members_count).await;" in read("core/src/core/push.rs")
+    assert 'const bool quiet = !ev.value("ring").toBool();' in read("src/Voip.cpp")
+    assert "kRingMaxMembers" not in read("src/Keys.h")
+    assert re.search(r"RING_MAX_MEMBERS: u64 = 2;", call)
+    sync = read("core/src/core/sync.rs")
+    assert sync.count("self.ring_seed(&client, ") == 3
+    page = code(ROOT / "qml/pages/RoomInfoPage.qml")
+    assert 'cmd: "get_room_ring"' in page and 'cmd: "set_room_ring"' in page
+    assert 'qsTrId("rustrx-sw-ring-room")' in page
 
 
 def test_too_long_mark_agrees():

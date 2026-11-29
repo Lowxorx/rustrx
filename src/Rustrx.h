@@ -610,6 +610,8 @@ signals:
     void typing(const QString &roomId, const QStringList &names);
     // "all", "mentions", "mute" or "default" (the account's rule)
     void notificationMode(const QString &roomId, const QString &mode);
+    // the room's "Ring me in this room" (the core's room_ring)
+    void roomRing(const QString &roomId, bool ring);
     void keysExported(const QString &path);
     void keysImported(int imported, int total);
     // a call: the Element Call page to show, widget API messages for it, its end

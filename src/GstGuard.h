@@ -2,7 +2,11 @@
 #ifndef RUSTRX_GSTGUARD_H
 #define RUSTRX_GSTGUARD_H
 
+#include "Perf.h"
+
 #include <QByteArray>
+#include <QDebug>
+#include <QElapsedTimer>
 #include <QtGlobal>
 
 #include <gst/gst.h>
@@ -44,6 +48,24 @@ inline int demote()
         }
     }
     return demoted;
+}
+
+// GStreamer at first use, not at every start (it read its registry and
+// checked every plugin before the window came, in every process): the
+// call and the voice recorder; started by QtMultimedia before, its ranks
+// are set again all the same
+inline void start()
+{
+    if (gst_is_initialized()) {
+        demote();
+        return;
+    }
+    QElapsedTimer t;
+    t.start();
+    gst_init(nullptr, nullptr);
+    demote();
+    qInfo().noquote() << "gst: set up in" << t.elapsed() << "ms";
+    Perf::mark("gst", -1, QStringLiteral("ms=%1").arg(t.elapsed()));
 }
 
 } // namespace GstGuard

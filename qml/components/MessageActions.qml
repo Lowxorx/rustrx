@@ -1,0 +1,176 @@
+/*
+ * Copyright (C) 2026 - Timo Könnecke <github.com/moWerk>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+import QtQuick 2.6
+import Sailfish.Silica 1.0
+
+// What a message's menu entries are called and what those that need no
+// row do, for the long-press menu, its More… page and the order page:
+// the order (menu-order.js) puts any of them in either place. info is
+// MessageDelegate.moreInfo(), a copy of the message. From the More… page
+// (from) a page it opens takes the More… page's place and the rest go
+// back to the chat; from the menu a page opens over the chat. The rows'
+// own entries (Reply, Edit, Reply in thread, Save, removing one's own)
+// are the delegate's and the More… page's.
+QtObject {
+    function text(key, info, emote) {
+        switch (key) {
+        case "reply":
+            //% "Reply"
+            return qsTrId("rustrx-me-reply")
+        case "thread":
+            //% "Reply in thread"
+            return qsTrId("rustrx-me-reply-thread")
+        case "edit":
+            //% "Edit"
+            return qsTrId("rustrx-me-edit")
+        case "copy":
+            //% "Copy text"
+            return qsTrId("rustrx-me-copy")
+        case "save": return qsTrId("rustrx-me-save-downloads")
+        case "more": return qsTrId("rustrx-me-more")
+        case "select":
+            //% "Select text"
+            return qsTrId("rustrx-me-select-text")
+        case "link":
+            //% "Copy link"
+            return qsTrId("rustrx-me-copy-link")
+        case "forward":
+            //% "Forward"
+            return qsTrId("rustrx-me-forward")
+        case "emoji":
+            if (emote) {
+                //: %1 a custom emoji's shortcode
+                //% "Add :%1: to my emoji"
+                return qsTrId("rustrx-me-add-emote").arg(emote.shortcode || "emoji")
+            }
+            //: order page: the entries that add a message's custom emoji to one's own
+            //% "Add custom emoji"
+            return qsTrId("rustrx-la-order-emoji")
+        case "source":
+            //% "View source"
+            return qsTrId("rustrx-me-view-source")
+        case "pin":
+            return info && info.pinned
+                   //% "Unpin"
+                   ? qsTrId("rustrx-me-unpin")
+                   //% "Pin"
+                   : qsTrId("rustrx-me-pin")
+        case "report":
+            //% "Report"
+            return qsTrId("rustrx-me-report")
+        case "remove": return qsTrId("rustrx-me-remove")
+        }
+        return key
+    }
+
+    function open(url, props, from) {
+        return from ? pageStack.replace(url, props) : pageStack.push(url, props)
+    }
+    function done(from) { if (from) pageStack.pop() }
+
+    function run(key, info, emote, from) {
+        var core = rustrx
+        switch (key) {
+        case "copy":
+            Clipboard.text = info.body
+            //% "Text copied"
+            Notices.show(qsTrId("rustrx-no-text-copied"), Notice.Short)
+            done(from)
+            break
+        case "select":
+            open(Qt.resolvedUrl("../pages/TranscriptPage.qml"), { roomName: info.roomName || "", startId: info.rowId }, from)
+            break
+        case "link":
+            Clipboard.text = "https://matrix.to/#/" + encodeURIComponent(info.roomId) + "/" + encodeURIComponent(info.eventId)
+            Notices.show(qsTrId("rustrx-no-link-copied"), Notice.Short)
+            done(from)
+            break
+        // into another room or chat of this account: the picker, then a
+        // last look, then the notice (the author's ask since 0.4.7)
+        case "forward":
+            // taken before this page goes: the handler runs after it
+            var back = from ? pageStack.previousPage(from) : pageStack.currentPage
+            var stack = pageStack, confirmUrl = Qt.resolvedUrl("../pages/ConfirmSendPage.qml")
+            var picker = open(Qt.resolvedUrl("../pages/RoomPickerPage.qml"), {
+                //% "Forward to"
+                title: qsTrId("rustrx-he-forward-to"),
+                description: String(info.body || "").split("\n")[0]
+            }, from)
+            picker.picked.connect(function (account, roomId, name, avatarPath, avatarVersion) {
+                var media = info.msgType === "image" || info.msgType === "video" || info.msgType === "sticker"
+                            || info.msgType === "file" || info.msgType === "audio"
+                stack.push(confirmUrl, {
+                    account: account, roomId: roomId, roomName: name,
+                    avatarPath: avatarPath, avatarVersion: avatarVersion,
+                    // a file's or picture's body is its name or caption
+                    text: media ? "" : String(info.body || ""),
+                    fileName: media && !(info.thumb && (info.msgType === "image" || info.msgType === "sticker"))
+                              ? String(info.filename || info.body || "") : "",
+                    picture: String(info.thumb || ""),
+                    eventId: info.eventId, fromRoom: info.roomId, backTo: back
+                })
+            })
+            break
+        // a custom emoji seen in the message, into the user's own pack
+        case "emoji":
+            core.command({ cmd: "add_user_emote", shortcode: emote.shortcode || "emoji", mxc: emote.mxc })
+            done(from)
+            break
+        case "source":
+            core.command({ cmd: "event_source", room_id: info.roomId, event_id: info.eventId })
+            open(Qt.resolvedUrl("../pages/SourcePage.qml"), { eventId: info.eventId }, from)
+            break
+        // pinned above the chat (for those the room lets)
+        case "pin":
+            core.command({ cmd: "pin", room_id: info.roomId, event_id: info.eventId, pinned: !info.pinned })
+            done(from)
+            break
+        // with an optional reason: the dialog comes back to the chat
+        case "report":
+            var room = info.roomId, id = info.eventId
+            var d = open(Qt.resolvedUrl("ReasonDialog.qml"), {
+                //% "Report this message"
+                title: qsTrId("rustrx-he-report-message"),
+                acceptText: qsTrId("rustrx-bt-report"),
+                text: qsTrId("rustrx-la-report-goes-to-server")
+            }, from)
+            d.accepted.connect(function () {
+                var c = { cmd: "report", room_id: room, event_id: id }
+                if (d.reason.trim().length) c.reason = d.reason.trim()
+                core.command(c)
+            })
+            break
+        // a moderator removing someone else's message: they see the reason
+        // (one's own counts down where it was asked, the row or the page)
+        case "remove":
+            var r = info.roomId, e = info.eventId
+            var rd = open(Qt.resolvedUrl("ReasonDialog.qml"), {
+                //% "Remove this message"
+                title: qsTrId("rustrx-he-remove-message"),
+                acceptText: qsTrId("rustrx-bt-remove"),
+                //% "It is removed for everyone; the room sees that a moderator removed it."
+                text: qsTrId("rustrx-la-remove-other-note")
+            }, from)
+            rd.accepted.connect(function () {
+                var c = { cmd: "redact", room_id: r, event_id: e }
+                if (rd.reason.trim().length) c.reason = rd.reason.trim()
+                core.command(c)
+            })
+            break
+        }
+    }
+}

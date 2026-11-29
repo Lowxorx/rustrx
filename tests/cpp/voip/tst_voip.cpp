@@ -468,7 +468,7 @@ private slots:
         if (invitee)
             content.insert("invitee", invitee);
         return { { "type", "m.call.invite" }, { "room_id", "!r" }, { "sender", sender }, { "own", false },
-                 { "age_ms", 0 }, { "is_dm", dm }, { "content", content } };
+                 { "age_ms", 0 }, { "is_dm", dm }, { "ring", true }, { "content", content } };
     }
 
     // Planted-bug: no direct-chat check (anyone in a big room rings
@@ -502,18 +502,19 @@ private slots:
         QVERIFY(d.ringing().value("expires_at").toLongLong() < QDateTime::currentMSecsSinceEpoch() + 130000);
     }
 
-    // A call rings only in a room of two (audit 0.8.4 NET-4): addressed to
-    // us in a room of three it is still answerable, but quiet (its
-    // notification only), and stays quiet across the handover to the app.
-    // Planted-bug: the joined_members check dropped (a group rings the phone).
+    // A call rings only where the room's "Ring me in this room" is on (the
+    // core's `ring`; 0.8.5, before it rooms of two, audit 0.8.4 NET-4):
+    // addressed to us in a room where it is off it is still answerable, but
+    // quiet (its notification only), and stays quiet across the handover.
+    // An event without `ring` is quiet.
+    // Planted-bug: the ring check dropped (a group rings the phone).
     // Planted-bug: ringing() or takeRinging() leaves "quiet" out.
-    void ringsOnlyInARoomOfTwo()
+    void ringsOnlyWhereTheRoomRings()
     {
         Voip two;
         two.setOwnUserId(QStringLiteral("@b:example.org"));
-        QVariantMap inTwo = invite("c1", 60000, false, "@b:example.org");
-        inTwo.insert("joined_members", 2);
-        two.handleEvent(inTwo);
+        QVariantMap on = invite("c1", 60000, false, "@b:example.org");
+        two.handleEvent(on);
         QCOMPARE(two.state(), QStringLiteral("incoming"));
         QVERIFY(!two.quiet());
         QVERIFY(!two.ringing().value("quiet").toBool());
@@ -521,20 +522,28 @@ private slots:
         Voip group;
         group.setOwnUserId(QStringLiteral("@b:example.org"));
         QSignalSpy rings(&group, &Voip::incoming);
-        QVariantMap inThree = invite("c2", 60000, false, "@b:example.org");
-        inThree.insert("joined_members", 3);
-        group.handleEvent(inThree);
+        QVariantMap off = invite("c2", 60000, false, "@b:example.org");
+        off.insert("ring", false);
+        group.handleEvent(off);
         QCOMPARE(group.state(), QStringLiteral("incoming"));
         QCOMPARE(rings.count(), 1);
         QVERIFY(group.quiet());
-        // a direct chat with a third member is a group here too
+        // a direct chat whose switch is off is quiet too
         Voip dm;
         dm.setOwnUserId(QStringLiteral("@b:example.org"));
-        QVariantMap dmOfThree = invite("c3", 60000, true);
-        dmOfThree.insert("joined_members", 3);
-        dm.handleEvent(dmOfThree);
+        QVariantMap dmOff = invite("c3", 60000, true);
+        dmOff.insert("ring", false);
+        dm.handleEvent(dmOff);
         QCOMPARE(dm.state(), QStringLiteral("incoming"));
         QVERIFY(dm.quiet());
+        // no answer from the core: quiet
+        Voip unknown;
+        unknown.setOwnUserId(QStringLiteral("@b:example.org"));
+        QVariantMap none = invite("c4", 60000, true);
+        none.remove("ring");
+        unknown.handleEvent(none);
+        QCOMPARE(unknown.state(), QStringLiteral("incoming"));
+        QVERIFY(unknown.quiet());
 
         // a call that rings takes the line from a quiet one, which hears busy
         // Planted-bug: a quiet ring keeps the line (a real caller gets user_busy)
@@ -542,12 +551,11 @@ private slots:
         line.setOwnUserId(QStringLiteral("@b:example.org"));
         QSignalSpy sent(&line, &Voip::command);
         QVariantMap quietOne = invite("q1", 60000, false, "@b:example.org");
-        quietOne.insert("joined_members", 5);
+        quietOne.insert("ring", false);
         line.handleEvent(quietOne);
         QVERIFY(line.quiet());
         QVariantMap loud = invite("l1", 60000, true);
         loud.insert("room_id", "!dm");
-        loud.insert("joined_members", 2);
         line.handleEvent(loud);
         QCOMPARE(line.state(), QStringLiteral("incoming"));
         QCOMPARE(line.roomId(), QStringLiteral("!dm"));
@@ -559,7 +567,7 @@ private slots:
         QCOMPARE(busy.value("content").toMap().value("reason").toString(), QStringLiteral("user_busy"));
         // a quiet one while one rings: busy, as before
         QVariantMap quietTwo = invite("q2", 60000, false, "@b:example.org");
-        quietTwo.insert("joined_members", 5);
+        quietTwo.insert("ring", false);
         line.handleEvent(quietTwo);
         QCOMPARE(line.roomId(), QStringLiteral("!dm"));
 

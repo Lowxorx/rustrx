@@ -269,6 +269,30 @@ Page {
         showComposer()
     }
 
+    // a message's Reply, Edit or Save from its More… page, where the row
+    // may be gone (MessageActionsPage; the row's own Save shows its spinner)
+    function messageAction(key, info) {
+        if (key === "reply") {
+            if (composer) composer.reply(info.eventId, info.sender + ": " + info.body)
+            showComposer()
+        } else if (key === "edit") {
+            startEdit(info.eventId, info.body)
+        } else if (key === "save") {
+            savingId = info.eventId
+            rustrx.exportMedia(info.roomId, info.eventId)
+        }
+    }
+    property string savingId
+    Connections {
+        target: page.savingId.length ? rustrx : null
+        onMediaExported: {
+            if (eventId !== page.savingId) return
+            page.savingId = ""
+            Notices.show(qsTrId("rustrx-no-saved").arg(path))
+        }
+        onErrorOccurred: if (cmd === "get_media") page.savingId = ""
+    }
+
     // Reply and Edit come from a message's menu: while it was open the list
     // scrolled to keep it in view, and the text field (the list's header, at
     // the bottom) went out of sight. Once the menu has closed, back to the

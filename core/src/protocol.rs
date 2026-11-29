@@ -171,6 +171,10 @@ pub(crate) enum Command {
     SetAccountNotifications { enabled: bool },
     SetFavourite { room_id: String, value: Option<bool> },
     SetLowPriority { room_id: String, value: Option<bool> },
+    /// "Ring me in this room": whether a call there rings (call.rs, kept
+    /// on this device); both answered by "room_ring".
+    GetRoomRing { room_id: String },
+    SetRoomRing { room_id: String, value: bool },
     JoinRoom { room_id: String },
     LeaveRoom { room_id: String },
     /// A room id or alias (and the servers that know it, from a link);
@@ -381,6 +385,7 @@ mod tests {
         "poll_vote", "report", "event_source", "mark_read", "typing", "set_presence", "get_media",
         "fetch_emote", "image_packs", "add_user_emote",
         "get_notification_mode", "set_notification_mode", "set_account_notifications", "set_favourite", "set_low_priority",
+        "get_room_ring", "set_room_ring",
         "join_room", "leave_room", "join_by_id_or_alias", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
@@ -401,7 +406,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 164;
+    const REQUIRED_FIELDS: usize = 167;
 
 
     /// The names serde knows, from its own error for an unknown tag

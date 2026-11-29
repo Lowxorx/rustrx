@@ -210,6 +210,9 @@ pub(crate) struct Core {
     push_lock: Mutex<()>,
     /// the call events passed on, and a call ringing from a push (call.rs)
     voip_seen: std::sync::Mutex<call::VoipSeen>,
+    /// the rooms' "Ring me in this room" switches, as read from the store
+    /// (call.rs); one write at a time
+    ring_rooms: Mutex<call::RingRooms>,
     /// bumped when a thread was read here: open timelines and the thread
     /// list check their threads' unread state again
     threads_read: tokio::sync::watch::Sender<u64>,
@@ -255,7 +258,8 @@ impl Core {
         let voip_seen = std::sync::Mutex::new(call::VoipSeen::load(&data_dir.join(call::VOIP_SEEN_FILE)));
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
-               data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen, qr_check: Mutex::new(None),
+               data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
+               ring_rooms: Mutex::new(call::RingRooms::default()), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()) }
     }

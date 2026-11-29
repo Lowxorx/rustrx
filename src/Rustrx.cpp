@@ -1623,6 +1623,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit typing(ev.value("room_id").toString(), ev.value("names").toStringList());
     } else if (type == QLatin1String("notification_mode")) {
         emit notificationMode(ev.value("room_id").toString(), ev.value("mode").toString());
+    } else if (type == QLatin1String("room_ring")) {
+        emit roomRing(ev.value("room_id").toString(), ev.value("ring").toBool());
     } else if (type == QLatin1String("keys_exported")) {
         emit keysExported(ev.value("path").toString());
     } else if (type == QLatin1String("storage")) {

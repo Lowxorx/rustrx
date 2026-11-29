@@ -19,6 +19,7 @@ import Rustrx 1.0
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import "../markup.js" as Markup
+import "../menu-order.js" as MenuOrder
 
 // One timeline row: a date divider, a read marker, or an event. An event is
 // a bubble, own messages at the right in the highlight colour, others at the
@@ -98,27 +99,84 @@ ListItem {
     // the custom emoji in the message and its reactions ({ url, shortcode });
     // only the menu asks, finding them is a scan of the message
     function emoteList() { return model.emotes ? model.emotes : [] }
-    // what the "More…" page needs, copied: the row can go while it is open
+    // what the menu's entries and the "More…" page need, copied: the row
+    // can go while the page is open. rows: how many lines each entry
+    // (menu-order.js) makes for this message, 0 where it is not offered
     function moreInfo() {
         var body = model.body || ""
-        return {
+        var may = app.roomMay(roomId)
+        // the entries that were the More… page's only: for a sent message
+        var sent = !failed && msg.eventId.length > 0
+        var link = sent && canAct
+        var emotes = sent ? emoteList() : []
+        var info = {
             roomId: roomId, roomName: roomName, eventId: msg.eventId, rowId: model.id || "",
             sender: model.sender_name || model.sender || "", body: body,
             // what Forward's confirm view shows: a file by its name, a
             // picture by its thumbnail
             msgType: msgType, filename: model.filename || "",
             thumb: notPicture ? "" : model.thumb_path || (msgType === "image" ? (model.media_path || "") : ""),
-            // a picture's or file's caption or name: its menu has Save instead
-            copyText: (isMedia || isFile) && body.length > 0,
-            selectText: !inThread,
-            copyLink: canAct && msg.eventId.length > 0,
-            emotes: emoteList(),
-            report: canAct && !own,
-            // one's own, or as a moderator anyone's (the room's power levels)
-            remove: msgType !== "redacted" && isEvent && (own || app.roomMay(roomId).redact_other === true),
+            emotes: emotes,
             removeOther: !own,
-            pin: canAct && msg.eventId.length > 0 && app.roomMay(roomId).pin === true,
-            pinned: app.roomPinned(roomId).indexOf(msg.eventId) >= 0
+            pinned: app.roomPinned(roomId).indexOf(msg.eventId) >= 0,
+            rows: {
+                reply: canAct && !failed && !cancellable ? 1 : 0,
+                thread: canAct && !failed && !inThread && !model.thread_root ? 1 : 0,
+                edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
+                // a picture's or file's caption or name too
+                copy: body.length > 0 ? 1 : 0,
+                save: (isMedia || isFile) && !failed ? 1 : 0,
+                select: sent && !inThread ? 1 : 0,
+                link: link ? 1 : 0,
+                forward: link ? 1 : 0,
+                emoji: emotes.length,
+                source: sent ? 1 : 0,
+                pin: link && may.pin === true ? 1 : 0,
+                report: link && !own ? 1 : 0,
+                // one's own, or as a moderator anyone's (the room's power levels)
+                remove: sent && msgType !== "redacted" && isEvent && (own || may.redact_other === true) ? 1 : 0
+            }
+        }
+        return info
+    }
+    // the entries the menu has room for below its reactions: Sailfish menu
+    // items are Theme.itemSizeSmall high (Silica MenuItem), and a menu
+    // taller than the chat cannot be seen whole (the list keeps it in view
+    // only as far as it fits); one line is kept for "More…". Never fewer
+    // than the four the menu always had, so a short chat (landscape, the
+    // keyboard up) leaves the default menu as it was
+    function menuRoom(fixedLines) {
+        var v = msg.ListView.view
+        var lines = v ? Math.floor(v.height / Theme.itemSizeSmall) : 0
+        return Math.max(4, lines - fixedLines - 1)
+    }
+    // an entry of the menu, or of the More… page for those the row does
+    function runEntry(key, emote, info, actions) {
+        switch (key) {
+        case "reply":
+            msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
+            break
+        case "thread":
+            var id = msg.eventId
+            msg.closeMenu()
+            msg.openThread(id, true)
+            break
+        case "edit":
+            msg.edit(model.event_id, model.body || "")
+            break
+        case "save":
+            saveMedia()
+            break
+        case "remove":
+            if (info.removeOther) { actions.run(key, info, emote, null); break }
+            var room = info.roomId, eid = info.eventId, core = rustrx
+            //% "Removing"
+            msg.remorseAction(qsTrId("rustrx-re-removing"), function () {
+                core.command({ cmd: "redact", room_id: room, event_id: eid })
+            })
+            break
+        default:
+            actions.run(key, info, emote, null)
         }
     }
     readonly property string eventId: model.event_id || ""
@@ -1126,10 +1184,29 @@ ListItem {
     Component {
         id: contextMenu
         ContextMenu {
+            id: msgMenu
+            property QtObject actions: MessageActions { }
+            // this message as the entries and the More… page see it, taken
+            // once: the menu is made at each long press (Silica ListItem), and
+            // a change to the row while it is open must not rebuild its lines
+            property var info: ({ rows: {}, emotes: [] })
+            property var entries: ({ direct: [], more: [] })
+            Component.onCompleted: {
+                info = msg.moreInfo()
+                var rows = info.rows
+                entries = MenuOrder.split(MenuOrder.parse(app.settings.messageMenuOrder),
+                                          function (k) { return rows[k] || 0 },
+                                          // the reactions' line, Cancel upload, Send again, Discard
+                                          msg.menuRoom((reactionRow.shown ? 1 : 0) + (cancellable ? 1 : 0)
+                                                       + (failed ? (tooLarge ? 1 : 2) : 0)))
+            }
             // the reactions first: the five most used at a tap, the menu
             // closes after one; "more" opens the emoji picker for this message
             Row {
-                visible: canReact && !failed && !cancellable
+                id: reactionRow
+                // not visible: that is false until the menu shows
+                readonly property bool shown: canReact && !failed && !cancellable
+                visible: shown
                 anchors.horizontalCenter: parent.horizontalCenter
                 Repeater {
                     model: app.favouriteEmoji
@@ -1198,50 +1275,21 @@ ListItem {
                 text: qsTrId("rustrx-me-discard")
                 onClicked: rustrx.command({ cmd: "redact", room_id: roomId, txn_id: model.txn_id || "" })
             }
-            MenuItem {
-                //% "Reply"
-                text: qsTrId("rustrx-me-reply")
-                visible: canAct && !failed && !cancellable
-                onClicked: msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
-            }
-            MenuItem {
-                //% "Reply in thread"
-                text: qsTrId("rustrx-me-reply-thread")
-                visible: canAct && !failed && !inThread && !model.thread_root
-                onClicked: {
-                    var id = msg.eventId
-                    msg.closeMenu()
-                    msg.openThread(id, true)
+            // the entries in the user's order (menu-order.js): those above
+            // "More…" here as far as they fit, the rest on the More… page
+            Repeater {
+                model: MenuOrder.lines(msgMenu.entries.direct, msgMenu.info.emotes)
+                MenuItem {
+                    text: msgMenu.actions.text(modelData.key, msgMenu.info, modelData.emote)
+                    onClicked: msg.runEntry(modelData.key, modelData.emote, msgMenu.info, msgMenu.actions)
                 }
-            }
-            MenuItem {
-                //% "Edit"
-                text: qsTrId("rustrx-me-edit")
-                visible: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice")
-                onClicked: msg.edit(model.event_id, model.body || "")
-            }
-            // four at most, as Sailfish apps keep a menu; the rest on the
-            // "More…" page. The fourth: Copy text, or Save for a picture or file
-            MenuItem {
-                //% "Copy text"
-                text: qsTrId("rustrx-me-copy")
-                visible: !isMedia && !isFile && model.body && model.body.length > 0
-                onClicked: {
-                    Clipboard.text = model.body
-                    //% "Text copied"
-                    Notices.show(qsTrId("rustrx-no-text-copied"), Notice.Short)
-                }
-            }
-            MenuItem {
-                text: qsTrId("rustrx-me-save-downloads")
-                visible: (isMedia || isFile) && !failed
-                onClicked: saveMedia()
             }
             MenuItem {
                 //% "More…"
                 text: qsTrId("rustrx-me-more")
-                visible: !failed && msg.eventId.length > 0
-                onClicked: pageStack.push(Qt.resolvedUrl("../pages/MessageActionsPage.qml"), { info: msg.moreInfo() })
+                visible: !failed && msg.eventId.length > 0 && msgMenu.entries.more.length > 0
+                onClicked: pageStack.push(Qt.resolvedUrl("../pages/MessageActionsPage.qml"),
+                                          { info: msgMenu.info, keys: msgMenu.entries.more, row: msg })
             }
         }
     }

@@ -53,6 +53,9 @@ Page {
     }
 
     property string notifyMode: ""
+    // "Ring me in this room", kept on this device (the core's room_ring);
+    // undefined until it is known
+    property var ring
     // Attached to every room page as it opens, so nothing is asked before
     // the page is first swiped to: a big room's whole member list stayed off
     // every room open (audit MI1/T1). The settings the room page asked for
@@ -63,6 +66,7 @@ Page {
         asked = true
         rustrx.command({ cmd: "room_members", room_id: roomId })
         rustrx.command({ cmd: "get_notification_mode", room_id: roomId })
+        if (!isSpace) rustrx.command({ cmd: "get_room_ring", room_id: roomId })
         rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
 
@@ -90,6 +94,7 @@ Page {
             if (cmd === "set_join_rule") joinBox.revert(app.friendlyError(cmd, message))
             else if (cmd === "set_history_visibility") historyBox.revert(app.friendlyError(cmd, message))
             else if (cmd === "set_notification_mode") notifyBox.revert(app.friendlyError(cmd, message))
+            else if (cmd === "set_room_ring") rustrx.command({ cmd: "get_room_ring", room_id: page.roomId })
         }
         //% "Reported to your server's admins"
         onReported: if (what.room_id === page.roomId) Notices.show(qsTrId("rustrx-no-reported"), Notice.Short)
@@ -99,6 +104,7 @@ Page {
             Notices.show(qsTrId("rustrx-no-room-upgraded"), Notice.Long)
         }
         onNotificationMode: if (roomId === page.roomId) page.notifyMode = mode
+        onRoomRing: if (roomId === page.roomId) page.ring = ring
     }
 
     // the room list carries the name and topic; pick changes up. The
@@ -555,6 +561,17 @@ Page {
                 checked: info.is_low === true
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_low_priority", room_id: roomId, value: !checked })
+            }
+            // whether a call here rings or comes as a quiet notification
+            TextSwitch {
+                visible: !page.isSpace
+                enabled: page.ring !== undefined
+                //: switch on a room's page: whether calls in this room ring the phone
+                //% "Ring me in this room"
+                text: qsTrId("rustrx-sw-ring-room")
+                checked: page.ring === true
+                automaticCheck: false
+                onClicked: rustrx.command({ cmd: "set_room_ring", room_id: roomId, value: !checked })
             }
 
             // for those who may: pages of their own

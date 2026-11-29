@@ -28,14 +28,18 @@ person's needs instead of looking at what other clients do. It is lean and
 text first, made for texting and sharing some pictures and files. Rooms and
 people sit apart by default, timestamps are short (5m, 3h, 2d), the room
 list can be sorted, filtered and searched, and it runs on community ports
-without sailfish-secrets. Since 0.6 it makes classic 1:1 calls with Element and
-nheko, end-to-end encrypted, on the earpiece (and Element Call since 0.4.4), threads, spaces with requests to join, and Twemoji with custom emoji and
-stickers. Since 0.7 it holds as many accounts as you like, each notifying on
-its own, and shows them apart or all in one list.
+without sailfish-secrets. It makes classic 1:1 calls with Element and nheko,
+end-to-end encrypted and on the earpiece, which ring full screen as in the
+phone app, over the lock screen too; Element Call works in unencrypted rooms.
+It has threads, spaces with requests to join, Twemoji with custom emoji and
+stickers, and voice messages. It holds as many accounts as you like, each
+notifying on its own, and shows them apart or all in one list. What cannot
+be undone sits apart, under a "Danger Zone" header at the end of its page,
+and a message's long-press menu can be put in your own order.
+
+![Rustrx 0.8.5: Settings' Accounts tab ending in Debug log, and "Danger Zone" above "Log out now"; a room's page with "Ring me in this room", and "Danger Zone" above "Leave room"; a message's long-press menu with the reactions row, Reply, Reply in thread, Copy text, Select text, Copy link and More…; the "Longpress option order" page with Edit, Reply and Reply in thread above the More… line and the other entries below it; the menu after reordering, with Reply and Reply in thread above More…](screenshots/rustrx-0.8.5-danger-zone-menu-order.jpg)
 
 ![Rustrx 0.7.0 on the Pro¹-X: the account menu with three accounts above all accounts' rooms in one list, each row with its account's colour as a bar at its edge; Link a new device showing its QR code with "Valid for 56 s"; the account service's "Access granted" page in the browser after the new phone was let in](screenshots/rustrx-0.7.0-accounts-qr.jpg)
-
-![Rustrx 0.7.0 Settings: the Account tab's pulley with "Log in to another account" and the other accounts above the security ring, all green; the App tab with "All accounts in one list" and "Colour-coded accounts"; the Account tab with Classic sync and Link a new device](screenshots/rustrx-0.7.0-settings.jpg)
 
 ## What it does
 
@@ -50,11 +54,12 @@ its own, and shows them apart or all in one list.
   a server really ends the session, it goes back to the login page and says
   so.
 - Several accounts, as many as you like: the shown account's picture left
-  of the tabs switches between them, and Settings > Account adds one more.
-  Every account syncs and notifies at once, in the background and through
-  push too; a notification's tap shows its account. Each keeps its own
-  store and keys. "All accounts in one list" (Settings > App, off by
-  default) shows every account's rooms together, each marked with its
+  of the tabs switches between them, and "Log in to another account" in the
+  pulley of Settings > Account adds one more (the tab is called Accounts
+  once there are several). Every account syncs and notifies at once, in the
+  background and through push too; notifications name no account, and a
+  tap opens the right one. Each keeps its own store and keys. "All accounts
+  in one list" (Settings > App > Appearance, off by default) shows every account's rooms together, each marked with its
   account's colour, and opens a room in its own account.
 - Logging in with a QR code, both ways: Settings > Account > Link a new
   device shows a code for a new phone or scans the new phone's code, and
@@ -69,7 +74,8 @@ its own, and shows them apart or all in one list.
   are, or, if you prefer, one "Chats" list with or without the Favs and
   Spaces tabs.
   Invitations sit on top. Rows show the avatar with the unread count as a
-  badge that grows to the full count, one to three lines of the last
+  badge that grows to the full count, with an "@" at its end while a
+  mention is unread, one to three lines of the last
   message, its age, a star for favourites, and in front of the message a
   stop sign for muted rooms, a lock for encrypted ones and a check when
   your own last message was read. Long press to favourite, mark read or
@@ -86,14 +92,21 @@ its own, and shows them apart or all in one list.
   no recovery key, or when notifications are off for the account on its
   server.
 - Conversations with text in markdown, replies that quote what they answer,
-  spoilers (covered until tapped; `||text||` sends one), reactions, images, videos, audio, files, stickers, polls, locations and
-  state events. A long press shows reactions and the four usual actions,
-  the rest on a "More…" page (which ones and in which order: Settings >
-  App > Longpress option order): your own messages can be edited or removed;
-  messages can be forwarded to another room, reported, copied as a link or
-  shown as source, and a running upload can be cancelled. A message that
-  did not go out says so in red; a tap sends it again. A double tap on a
-  text replies. GIFs move while on screen (Settings > App: play, loop). Messages sit in bubbles, without avatars:
+  spoilers (covered until tapped; `||text||` sends one), reactions (on
+  joins and other state rows too), images, videos, audio, files, stickers,
+  polls, locations and state events. A long press shows the reactions row
+  and the entries above the menu's More… line, as many as the chat's
+  height has room for (by default Reply, Reply in thread, Edit, Copy text
+  and Save, where the message has them); the rest are on the "More…" page.
+  Settings > App > Behaviour > "Longpress option order" puts the entries
+  and the More… line in your own order by dragging them. The entries:
+  reply, reply in thread, edit and remove your own messages, copy the text
+  (a caption too), save to Downloads, select text, copy a link, forward to
+  another room, add a custom emoji, view the source, pin, report, and
+  cancel a running upload. A message that did not go out says so in red; a
+  tap sends it again, and one that could not be encrypted because the
+  server did not answer says that. A double tap on a message replies. GIFs
+  move while on screen (Settings > App > Behaviour: play, loop). Messages sit in bubbles, without avatars:
   the sender's name is inside. The header shows the room's picture and who
   is typing, "read by ..." shows read receipts. Drafts are kept per room
   and per thread, and an unsaved edit comes back when the room is opened
@@ -115,17 +128,19 @@ its own, and shows them apart or all in one list.
   nheko make (`m.call.*`): end-to-end encrypted in an encrypted chat, audio
   through GStreamer's WebRTC with Opus and an echo canceller, on the
   earpiece like a phone call (the speaker button for the loudspeaker), the
-  screen dark at the ear. A ringing call opens the call page full screen,
-  as in the phone app: with Rustrx closed, behind other apps and over the
-  lock screen, where it is answered without unlocking. It is answered with
-  a swipe, from its notification (also with Rustrx closed, and with push)
-  or from the cover; Settings > App > Behaviour > "Force Call UI in front
+  screen dark at the ear, the phone kept awake for the whole call. A
+  ringing call opens the call page full screen, as in the phone app: with
+  Rustrx closed (through the background stand-in or push), behind other
+  apps and over the lock screen, where it is answered without unlocking.
+  It is answered with a swipe, from its notification (also with Rustrx
+  closed) or from the cover; Settings > App > Behaviour > "Force Call UI in front
   on incoming calls" turns the full-screen page off. Each room's page has
   "Ring me in this room": on, a call there rings; off, it is a quiet
   notification with Answer and Decline. It starts on in rooms of two and
   off in groups, and stays as it is when more people join. A call nobody answered leaves one "Missed call" notification. A
   second call is told you are busy. By default only through the server's
-  relay, so the other side never sees the phone's address. How the
+  relay (Settings > Privacy > Calls), so the other side never sees the
+  phone's address. How the
   earpiece works on Sailfish OS: docs/CALLS.md.
 - Calls through Element Call in a WebView, with the SDK's widget driver
   behind it: incoming calls ring (VoIP ringtone, Answer, Decline), a
@@ -137,50 +152,70 @@ its own, and shows them apart or all in one list.
   it); custom emoji and stickers from Matrix image packs, "Add to my
   emoji" for one you see; reactions with any text.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
-  a picture or file, or record a voice message (Ogg/Opus; it records at
-  once, with Pause, Discard and Send on the recorder). Pictures go out
-  upright and scaled down, with the composer text as caption, and show in
-  the room at once with their upload progress. Pictures open in a viewer
+  a picture, video or file, or record a voice message (Ogg/Opus): recording
+  starts as soon as the recorder opens, which has Pause, Discard and Send,
+  and a pause leaves no gap in the file. Pictures go out upright and scaled
+  down, with the composer text as caption, and show in the room at once
+  with their upload progress. Videos can go smaller, as WebM (Settings >
+  App > Behaviour > "Send smaller videos", Original by default). A file the
+  server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
   with pinch zoom and saving to Downloads.
 - The share sheet: "Send to a room" from the gallery, the browser and other
   apps, with a look at where it goes and what is sent before it goes.
   `matrix:` and matrix.to links open in Rustrx; a room link from another
   app waits for "Look up" before the server is asked.
-- A page for each room: its picture (moderators can change it), name,
-  topic, address, encryption, favourite, low priority, members, invite,
-  leave, and its own notification level. Moderation as the room's power
-  levels allow: roles, muting, removing, banning (from a whole space too),
+- A page for each room: its picture (moderators can change it, with a
+  photo or from the gallery), name, topic, address, encryption, favourite,
+  low priority, members, invite, its own notification level and "Ring me
+  in this room". Its pulley starts with Call; leaving the room or space is
+  a button at the end of the page. Moderation as the room's power levels
+  allow: roles, muting, removing, banning (from a whole space too),
   revoking invitations, removing someone's recent messages, who may do
   what, who can read the history, guests, the room directory, server
-  access lists, upgrading a room.
-- Notifications per room, updated in place, opening the room on a tap, and
-  one for each new invitation; also while Rustrx is open, except for the
-  room in front.
-- Notifications with Rustrx closed, one choice in Settings > Notifications:
-  push through UnifiedPush (Foghorn from OpenRepos as the distributor; the
-  homeserver pushes through a Matrix gateway, D-Bus activation wakes Rustrx
-  for one message, nothing keeps running), or, without a distributor, the
-  background mode: a stand-in without a window stays connected, notifies
-  within seconds even while the phone sleeps, and starts with the phone. A
-  line in the events view shows it runs; tap it to open Rustrx, or quit it
-  there.
+  access lists, upgrading a room. Moderators can be told when someone
+  joins their room (Settings > App > Notifications).
+- Danger Zone: what cannot be undone sits under its own header at the end
+  of a page, apart from the rest. Leaving a room or space on the room's
+  page, Log out now on the Account tab, resetting encryption and a new
+  recovery key on Settings > Account > Encryption, and lowering your own
+  role on your own page in a room. Logging out without the recovery key on
+  the phone asks first and offers to set the key up.
+- Notifications per room, updated in place, with the sender's picture,
+  opening the room on a tap, and one for each new invitation; also while
+  Rustrx is open, except for the room in front.
+- Notifications with Rustrx closed, one choice in Settings > App >
+  Notifications > "When Rustrx is closed": push through UnifiedPush
+  (Foghorn from OpenRepos as the distributor; the homeserver pushes through
+  a Matrix gateway, D-Bus activation wakes Rustrx for one message, calls
+  included, nothing keeps running), or, without a distributor, "Keep
+  running in the background": a stand-in without a window stays
+  connected, notifies within seconds while the phone is awake and checks
+  every five minutes while it sleeps, and starts with the phone. Rustrx
+  starts it through systemd path units of its own, so the sandbox needs no
+  permission to start services. A line in the events view shows it runs;
+  tap it to open Rustrx, or quit it there.
 - Device verification by emoji comparison, incoming or started from
   Settings (tested with nheko); another person's request comes as a
   notification first and opens on a tap; restoring encrypted history with the
   recovery key; key backup; room key export and import.
-- Settings in four tabs. Account: one's own picture, a security ring that
-  turns green once the store is encrypted, the device verified, a recovery
-  key set and the other devices verified, with each gap named; the
-  logged-in devices, storage and the debug log. Privacy: read receipts,
+- Settings in four tabs. Account (Accounts with more than one): one's own
+  picture and display name, a security ring that turns green once the
+  store is encrypted, the device verified, a recovery key set and the
+  other devices verified, with each gap named; Encryption and the
+  logged-in Devices, Link a new device, classic sync, the debug log, and
+  Log out now under Danger Zone. Privacy: read receipts,
   typing, showing as online (off by default), what pictures and videos
   leave without (nothing, the location, or all metadata but which way up
   they are, the default; JPEG, PNG and MP4), calls only through a relay
   (on by default), message text and chat names (and who calls) outside
   Rustrx, invitations from strangers, ignored users; these live in
-  Rustrx's own settings file. App: appearance (avatar corners from square
-  to round, preview lines, the tabs), behaviour (Force Call UI in front on
-  incoming calls), notifications.
-  About. Portrait and landscape, or locked to portrait.
+  Rustrx's own settings file. App: notifications (with Rustrx closed,
+  Reply and emoji in notifications, joins to your rooms), appearance
+  (avatar corners from square to round, the Favs' glow, preview lines, the
+  tabs, all accounts in one list and their colours), behaviour (reopen the
+  last chat, lock to portrait, smaller pictures and videos, GIFs, Force
+  Call UI in front on incoming calls, Longpress option order), storage.
+  About, with the credits. Portrait and landscape, or locked to portrait.
 - The local store (messages and keys) is encrypted with a key kept in
   sailfish-secrets where that works. On community ports without it Rustrx
   still runs, unencrypted, and says so once after login, with the command
@@ -191,13 +226,56 @@ its own, and shows them apart or all in one list.
   history; only a sign-out the server makes final (a classic server
   without refresh tokens) wipes the messages and media on the phone.
 - A debug log, on until 1.0 and off with a switch: if something goes wrong,
-  Settings > Debug log hands it to the share sheet, so nobody has to make
+  Settings > Account > Debug log > "Share the debug log" hands it to the
+  share sheet, so nobody has to make
   it happen again; no copy goes to Downloads. It holds room and user IDs,
   never message texts or passwords, and URL queries, tokens and server
   bodies are cut from every line. During a call it also holds Element
   Call's own warnings, with query strings and long ids cut out.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.8.5 tackled
+
+Chats:
+
+- A message's long-press menu in your own order: Settings > App >
+  Behaviour > "Longpress option order" is a list to drag, with More… as
+  one of its lines. The entries above it go into the menu as far as the
+  chat's height has room for them, the rest onto the More… page.
+- "Copy text" is one entry, so pictures and files with a caption have it in
+  the menu too.
+- Voice messages in one tap: recording starts as soon as the recorder
+  opens, and the recorder has Pause, Discard and Send. A paused recording
+  leaves no gap in the file (thanks Tealk).
+- A message that could not be encrypted because the server did not answer
+  says so: "Could not set up encryption with the other side, the server
+  did not answer". Key requests that go through other servers get more
+  time.
+
+Calls:
+
+- "Ring me in this room" on each room's page. It starts on in rooms of two
+  and off in groups, and stays as it is when more people join. Off, a call
+  there is a quiet notification with Answer and Decline.
+
+Rooms and settings:
+
+- Leaving a room or space is a button at the end of its page, no longer
+  the pulley entry nearest the finger, and the pulley starts with Call
+  (thanks dodoradio).
+- What cannot be undone sits under its own "Danger Zone" header at the end
+  of a page: leaving a room or space, logging out, resetting encryption, a
+  new recovery key, and lowering your own role in a room.
+- The Account tab is called "Accounts" when there is more than one.
+
+Background:
+
+- Rustrx drops the sandbox permission to start services (AppLaunch). The
+  app and the stand-in write a request file in their own config folder,
+  and two systemd user path units start the stand-in or the app on it.
+  Because the permissions change, Sailfish asks once after the update to
+  confirm them.
 
 ## What 0.8.4 tackled
 
@@ -219,7 +297,8 @@ Calls:
   arrives late on two slow servers still connects.
 - Calls ring only in rooms of two. In a group, a call is a quiet
   notification with Answer and Decline, with no ringtone and no call
-  page.
+  page. (0.8.5 turns this into "Ring me in this room", a switch per
+  room.)
 - Calls go through the server's relay by default (Settings > Privacy).
 - An Answer on a ring that is already over opens the room and starts
   nothing.
@@ -359,22 +438,26 @@ only `qml/Service.qml` (sync, notifications, the events view line). The
 session bus name is the lock between the two. When the app opens, the
 stand-in hands over and quits; when the app closes, it asks for the unit
 again by writing a request file in its own folder, which a systemd path
-unit watches. The stand-in never has a window, because lipstick 0.37.6 crashes
+unit watches. A window-less process that needs the app (a ringing call)
+asks for it the same way, through a second path unit, so the sandbox needs
+no permission to start services. The stand-in never has a window, because lipstick 0.37.6 crashes
 when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.4. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.8.5. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
 Not yet there: video calls, QR verification. Push through
 UnifiedPush works with [Foghorn](https://openrepos.net/content/projectmoon/foghorn)
-as the distributor; the stand-in remains the fallback without one.
+as the distributor, calls included; the stand-in remains the fallback
+without one.
 
 The road from here: the 0.8.x releases carry the audits (the first UI
-audit in 0.8.0, performance in 0.8.2, security in 0.8.4), the polish and
-fixes for what users report. 0.9 then fixes only what users report, and 1.0 comes after
+audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
+after them the polish and fixes for what users report, as in 0.8.3 and
+0.8.5. 0.9 then fixes only what users report, and 1.0 comes after
 some quiet weeks of 0.9.
 
 ## Install
@@ -387,9 +470,13 @@ matrix-rust-sdk 0.19 needs 1.96. `core/Cargo.lock` is in the tree and the core
 is built with `--locked` (rustc 1.99.1, zig 0.17.1, cargo-zigbuild).
 
 On the first start Sailfish asks once for the permissions Rustrx uses
-(internet, pictures, videos, music, documents, downloads, camera, audio,
-microphone, user services, secrets). User services is what lets it start
-its background stand-in; secrets is where the store key is kept.
+(internet, pictures, videos, music, documents, downloads, removable media,
+media indexing, camera, audio, microphone, secrets, web view, UnifiedPush).
+Secrets is where the store key is kept, the web view is for Element Call,
+and UnifiedPush lets a distributor wake it. Since 0.8.5 Rustrx no longer asks to start
+services: its background stand-in starts through systemd path units of its
+own. Updating from an earlier version asks once to confirm the changed
+permissions.
 
 [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon) can install Rustrx
 from this repository and keep it updated.
@@ -399,7 +486,8 @@ from this repository and keep it updated.
 Thanks for bug reports and ideas to davodego, doctorflynt, dodoradio,
 finceptum, Fuzzillogic, JimKnopfIoT, lowxorx, Luna-Terra-CG, MrHappy, poetaster,
 projectmoon and Tealk; dodoradio also for testing nearly every build and designing
-much of Rustrx with the author, JimKnopfIoT, whose Xmatic made the classic
+much of Rustrx with the author, Tealk, who asked for the voice recorder
+with Pause, Discard and Send, JimKnopfIoT, whose Xmatic made the classic
 WebRTC calls first and so brought them to Rustrx, and lowxorx, whose questions
 led to the security review guide. The same list is on
 Settings > About.

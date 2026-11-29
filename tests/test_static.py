@@ -268,6 +268,30 @@ def test_units_started_through_path_units():
     assert '[ "$1" = 0 ]' in preun
 
 
+def test_irreversible_actions_under_danger_zone():
+    """What cannot be undone stands under the "Danger Zone" header at the
+    end of its page (the author): the leave buttons, Log out now, Reset
+    encryption, New recovery key, and lowering one's own role. The role box
+    is one Component, loaded in place for others and under the header for
+    oneself. Planted-bug: a button moved back above the header; the role
+    box written out twice; the own-role Loader above the header."""
+    header = 'qsTrId("rustrx-se-danger-zone")'
+    for rel, ids in (("qml/pages/RoomInfoPage.qml", ["rustrx-me-leave-space-rooms", "rustrx-me-leave-space", "rustrx-me-leave-room"]),
+                     ("qml/pages/settings/AccountTab.qml", ["rustrx-bt-log-out-now"]),
+                     ("qml/pages/settings/EncryptionPage.qml", ["rustrx-bt-reset-identity", "rustrx-bt-new-recovery-key"])):
+        text = code(ROOT / rel)
+        at = text.index(header)
+        for i in ids:
+            assert text.index('qsTrId("%s")' % i) > at, (rel, i)
+    user = code(ROOT / "qml/pages/UserPage.qml")
+    assert user.count("ChoiceBox {") == 1
+    assert user.count('qsTrId("rustrx-re-self-demote")') == 1
+    assert user.count("sourceComponent: roleChoice") == 2
+    own = re.search(r"Loader \{\s*id: ownRole\s*width: parent.width\s*active: !!page.info.is_self", user)
+    assert own and own.start() > user.index(header)
+    assert re.search(r"Loader \{\s*id: otherRole\s*width: parent.width\s*active: !page.info.is_self", user)
+
+
 # --- translations ---
 
 def test_every_qstrid_has_its_text_directly_above():

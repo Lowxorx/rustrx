@@ -120,26 +120,8 @@ Page {
                 }
             }
 
-            // no other device and no recovery key: start over
-            PageButton {
-                visible: rustrx.recoveryState === "incomplete" && rustrx.verificationState !== "verified"
-                //% "Reset encryption"
-                text: qsTrId("rustrx-bt-reset-identity")
-                //% "No other device and no recovery key? A reset makes new encryption keys and a new backup with a new recovery key. Older encrypted messages stay unreadable, and your other devices have to be verified again."
-                hint: qsTrId("rustrx-la-reset-identity-hint")
-                onClicked: {
-                    var core = rustrx
-                    var shell = settings
-                    //% "Resetting the encryption"
-                    remorse.execute(qsTrId("rustrx-re-reset-identity"), function () {
-                        shell.recoveryError = ""
-                        //% "Resetting… the server may ask you to approve it in the browser."
-                        shell.recoveryResult = qsTrId("rustrx-la-resetting")
-                        core.command({ cmd: "identity_reset" })
-                    })
-                }
-            }
-            // the approval page, if the browser did not open by itself; side
+            // the reset's approval page, if the browser did not open by itself
+            // (its status line below says "the buttons above"); side
             // by side where they fit, stacked for a long translation (0.8 audit)
             ButtonLayout {
                 width: parent.width
@@ -170,25 +152,6 @@ Page {
                 }
             }
 
-            // the old key cannot be shown again; a new one can be made
-            PageButton {
-                visible: rustrx.recoveryState === "enabled"
-                //% "New recovery key"
-                text: qsTrId("rustrx-bt-new-recovery-key")
-                //% "Lost the recovery key? A new one replaces it. The backup and your messages stay, only the old key stops working."
-                hint: qsTrId("rustrx-la-new-recovery-key-hint")
-                onClicked: {
-                    var core = rustrx
-                    var shell = settings
-                    //% "Making a new recovery key"
-                    remorse.execute(qsTrId("rustrx-re-new-recovery-key"), function () {
-                        shell.recoveryError = ""
-                        //% "Making a new recovery key…"
-                        shell.recoveryResult = qsTrId("rustrx-la-new-recovery-key")
-                        core.command({ cmd: "recovery_reset" })
-                    })
-                }
-            }
             // how it went; a failure in the error colour, not the colour of
             // success (0.8 audit)
             Note {
@@ -227,6 +190,53 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("../KeysPage.qml"))
             }
 
+            // what cannot be undone, under its own header at the end (the
+            // author); their results and the reset's approval buttons stay
+            // in the lines above
+            SectionHeader {
+                visible: resetButton.visible || newKeyButton.visible
+                text: qsTrId("rustrx-se-danger-zone")
+            }
+            // no other device and no recovery key: start over
+            PageButton {
+                id: resetButton
+                visible: rustrx.recoveryState === "incomplete" && rustrx.verificationState !== "verified"
+                //% "Reset encryption"
+                text: qsTrId("rustrx-bt-reset-identity")
+                //% "No other device and no recovery key? A reset makes new encryption keys and a new backup with a new recovery key. Older encrypted messages stay unreadable, and your other devices have to be verified again."
+                hint: qsTrId("rustrx-la-reset-identity-hint")
+                onClicked: {
+                    var core = rustrx
+                    var shell = settings
+                    //% "Resetting the encryption"
+                    remorse.execute(qsTrId("rustrx-re-reset-identity"), function () {
+                        shell.recoveryError = ""
+                        //% "Resetting… the server may ask you to approve it in the browser."
+                        shell.recoveryResult = qsTrId("rustrx-la-resetting")
+                        core.command({ cmd: "identity_reset" })
+                    })
+                }
+            }
+            // the old key cannot be shown again; a new one can be made
+            PageButton {
+                id: newKeyButton
+                visible: rustrx.recoveryState === "enabled"
+                //% "New recovery key"
+                text: qsTrId("rustrx-bt-new-recovery-key")
+                //% "Lost the recovery key? A new one replaces it. The backup and your messages stay, only the old key stops working."
+                hint: qsTrId("rustrx-la-new-recovery-key-hint")
+                onClicked: {
+                    var core = rustrx
+                    var shell = settings
+                    //% "Making a new recovery key"
+                    remorse.execute(qsTrId("rustrx-re-new-recovery-key"), function () {
+                        shell.recoveryError = ""
+                        //% "Making a new recovery key…"
+                        shell.recoveryResult = qsTrId("rustrx-la-new-recovery-key")
+                        core.command({ cmd: "recovery_reset" })
+                    })
+                }
+            }
             Item { width: 1; height: Theme.paddingLarge }
         }
 

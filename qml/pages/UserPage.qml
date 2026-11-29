@@ -48,7 +48,7 @@ Page {
             if (cmd === "user_info" || cmd === "kick" || cmd === "ban" || cmd === "unban"
                     || cmd === "verify_user" || cmd === "set_user_level") { page.loaded = true; page.load() }
             // a refused role goes back and says why (decision 3, 0.8 audit)
-            if (cmd === "set_user_level") roleBox.revert(app.friendlyError(cmd, message))
+            if (cmd === "set_user_level" && page.roleBox) page.roleBox.revert(app.friendlyError(cmd, message))
             if (cmd === "redact_recent") page.removing = false
         }
         //% "Reported to your server's admins"
@@ -84,6 +84,42 @@ Page {
     }
 
     RemorsePopup { id: remorse }
+
+    // the role as a choice, for the two places it can stand
+    Component {
+        id: roleChoice
+        ChoiceBox {
+            label: qsTrId("rustrx-la-role")
+            // only roles up to our own level can be given; a level that
+            // is no role's (say 75) shows as itself
+            readonly property var offered: page.roleLevels.filter(function (l) { return l <= (page.info.own_level || 0) })
+            value: page.info.power
+            choices: offered.map(function (l) {
+                return { value: l, text: page.roleName(l === 100 ? "admin" : l === 50 ? "moderator" : "member"),
+                         //% "You can lower your own role, but not raise it again."
+                         hint: page.info.is_self ? qsTrId("rustrx-la-role-self-hint") : "" }
+            }).concat(page.roleLevels.indexOf(page.info.power) < 0 && page.info.power !== undefined ? [{
+                //: a power level that is none of the named roles
+                //% "Level %1"
+                value: page.info.power, text: qsTrId("rustrx-la-role-level").arg(page.info.power),
+                hint: page.info.is_self ? qsTrId("rustrx-la-role-self-hint") : ""
+            }] : [])
+            onChosen: {
+                if (!page.loaded) { revert(""); return }
+                if (page.info.is_self && value < page.info.power) {
+                    var level = value
+                    //% "Lowering your own role: no one below you can give it back"
+                    remorse.execute(qsTrId("rustrx-re-self-demote"), function () { page.setLevel(level) })
+                    // until the remorse runs out, the box shows the role as it is
+                    revert("")
+                } else {
+                    page.setLevel(value)
+                }
+            }
+        }
+    }
+    // the loaded role box, wherever it stands
+    readonly property Item roleBox: ownRole.item || otherRole.item
 
     // a moderator's act with its optional reason (components/ReasonDialog)
     function confirm(props, act) {
@@ -206,7 +242,10 @@ Page {
             }
 
             SectionHeader {
+                // on one's own page with the role box gone to the end, nothing
+                // would stand under it
                 visible: page.roomId.length > 0 && page.info.membership !== undefined
+                         && !(page.info.is_self && page.info.can_set_level)
                 //% "In this room"
                 text: qsTrId("rustrx-se-user-room")
             }
@@ -218,36 +257,14 @@ Page {
                 label: qsTrId("rustrx-la-role")
                 value: page.roleName(page.info.role, page.info.power)
             }
-            ChoiceBox {
-                id: roleBox
+            // the role box here for others; one's own, which can only go
+            // down and not back, at the end under Danger Zone (the author)
+            Loader {
+                id: otherRole
+                width: parent.width
+                active: !page.info.is_self
                 visible: !!page.info.can_set_level
-                label: qsTrId("rustrx-la-role")
-                // only roles up to our own level can be given; a level that
-                // is no role's (say 75) shows as itself
-                readonly property var offered: page.roleLevels.filter(function (l) { return l <= (page.info.own_level || 0) })
-                value: page.info.power
-                choices: offered.map(function (l) {
-                    return { value: l, text: page.roleName(l === 100 ? "admin" : l === 50 ? "moderator" : "member"),
-                             //% "You can lower your own role, but not raise it again."
-                             hint: page.info.is_self ? qsTrId("rustrx-la-role-self-hint") : "" }
-                }).concat(page.roleLevels.indexOf(page.info.power) < 0 && page.info.power !== undefined ? [{
-                    //: a power level that is none of the named roles
-                    //% "Level %1"
-                    value: page.info.power, text: qsTrId("rustrx-la-role-level").arg(page.info.power),
-                    hint: page.info.is_self ? qsTrId("rustrx-la-role-self-hint") : ""
-                }] : [])
-                onChosen: {
-                    if (!page.loaded) { revert(""); return }
-                    if (page.info.is_self && value < page.info.power) {
-                        var level = value
-                        //% "Lowering your own role: no one below you can give it back"
-                        remorse.execute(qsTrId("rustrx-re-self-demote"), function () { page.setLevel(level) })
-                        // until the remorse runs out, the box shows the role as it is
-                        revert("")
-                    } else {
-                        page.setLevel(value)
-                    }
-                }
+                sourceComponent: roleChoice
             }
 
             // muted: a level below the one for sending messages. Only for
@@ -358,6 +375,20 @@ Page {
                     //% "Lift"
                     acceptText: qsTrId("rustrx-bt-lift")
                 }, function (reason) { page.moderate({ cmd: "unban" }, reason) })
+            }
+
+            // lowering one's own role cannot be undone: at the end, under
+            // its own header (the author)
+            SectionHeader {
+                visible: ownRole.active && ownRole.visible
+                text: qsTrId("rustrx-se-danger-zone")
+            }
+            Loader {
+                id: ownRole
+                width: parent.width
+                active: !!page.info.is_self
+                visible: !!page.info.can_set_level
+                sourceComponent: roleChoice
             }
         }
 

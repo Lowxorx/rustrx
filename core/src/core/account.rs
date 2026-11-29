@@ -162,6 +162,16 @@ impl Core {
         Ok(())
     }
 
+    /// Gives one of the own devices a new name (other people see it in
+    /// their lists of our devices); the list is sent again ("devices").
+    pub(crate) async fn rename_device(&self, device_id: &str, name: &str) -> Result<()> {
+        let client = self.client().await?;
+        let name = device_name(name).context("a device needs a name")?;
+        let id: OwnedDeviceId = device_id.into();
+        client.rename_device(&id, name).await?;
+        self.devices().await
+    }
+
     /// The own name and picture: "profile".
     pub(crate) async fn profile(&self) -> Result<()> {
         let client = self.client().await?;
@@ -287,6 +297,11 @@ fn numbered_names(name: &str, count: usize) -> Vec<String> {
     std::iter::once(name.to_owned()).chain((2..=count).map(|n| format!("{stem}-{n}{ext}"))).collect()
 }
 
+/// A device's new name as it is sent: trimmed, None when nothing is left.
+fn device_name(name: &str) -> Option<&str> {
+    Some(name.trim()).filter(|n| !n.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,5 +336,12 @@ mod tests {
         assert_eq!(numbered_names("keys", 3), vec!["keys", "keys-2", "keys-3"]);
         assert_eq!(numbered_names(".keys", 2), vec![".keys", ".keys-2"]);
     }
-}
 
+    /// Planted-bug: send the name untrimmed (a blank name is taken).
+    #[test]
+    fn a_device_name_is_trimmed_and_never_blank() {
+        assert_eq!(device_name("  Jolla C2 "), Some("Jolla C2"));
+        assert_eq!(device_name("   "), None);
+        assert_eq!(device_name(""), None);
+    }
+}

@@ -41,6 +41,10 @@ QtObject {
     // and play once unless looping is on (App > Behaviour; the author, 0.8)
     property alias gifAutoplay: look.gifAutoplay
     property alias gifLoop: look.gifLoop
+    // joins, leaves, invitations, profile changes and the room's name,
+    // picture and topic stay out of the chat (App > Behaviour), from the
+    // next opening of a room; kicks and bans stay
+    property alias hideChanges: look.hideChanges
     // a ring brings the call page to the front, starts Rustrx for it and
     // goes over the lock screen; off: the ring is its notification only
     // (App > Behaviour; the author's opt-out). Read by every process
@@ -48,6 +52,10 @@ QtObject {
     // the message menu's entries in order, "more" the line before those on
     // its More… page; "" the default (menu-order.js, App > Behaviour)
     property alias messageMenuOrder: look.messageMenuOrder
+    // a hardware keyboard's send key: "" Enter is a new line, "enter" Enter
+    // sends while the slide-out keyboard is open, "ctrl" Ctrl+Enter sends
+    // (App > Behaviour; src/ComposerKeys.h)
+    property alias sendKey: look.sendKey
     // the kind of tab the main page was left on
     property alias lastTabKind: look.lastTabKind
 
@@ -116,8 +124,10 @@ QtObject {
         property bool separateSpaces: true
         property bool gifAutoplay: true
         property bool gifLoop: false
+        property bool hideChanges: false
         property bool forceCallUi: true
         property string messageMenuOrder: ""
+        property string sendKey: ""
         property string lastTabKind: "rooms"
         property bool notifyReply: true
         property bool notifyReactions: true

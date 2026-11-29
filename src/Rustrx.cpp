@@ -870,6 +870,17 @@ QVariantMap Rustrx::firstUnread() const
                         { "account", r.contains(QStringLiteral("account")) ? r.value("account").toInt() : m_cur->key } };
 }
 
+QVariantList Rustrx::unreadRooms() const
+{
+    QVariantList out;
+    for (const QVariant &v : shownLists()->unreadRooms()) {
+        const QVariantMap r = v.toMap();
+        out << QVariantMap{ { "room_id", r.value("room_id") },
+                            { "account", r.contains(QStringLiteral("account")) ? r.value("account").toInt() : m_cur->key } };
+    }
+    return out;
+}
+
 int Rustrx::knockCountIn(int key) const
 {
     const Account *a = account(key);
@@ -1051,7 +1062,7 @@ QString Rustrx::dev(const QString &json)
         const QHash<QString, QVariantMap> &byId = m_cur->lists->roomsById();
         for (auto it = byId.cbegin(); it != byId.cend(); ++it) {
             QJsonObject r;
-            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "notifications", "state" })
+            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "marked_unread", "notifications", "state" })
                 r[key] = QJsonValue::fromVariant(it.value().value(key));
             rooms.append(r);
         }
@@ -1197,7 +1208,7 @@ void Rustrx::probeServer(const QString &user, const QString &homeserver)
     command({{"cmd", "probe_server"}, {"user", user}, {"homeserver", homeserver}});
 }
 
-void Rustrx::openRoom(const QString &roomId)
+void Rustrx::openRoom(const QString &roomId, bool hideChanges)
 {
     if (m_openRoomId != roomId) {
         m_roomPerf.start();
@@ -1207,7 +1218,7 @@ void Rustrx::openRoom(const QString &roomId)
         m_openRoomId = roomId;
         emit openRoomChanged();
     }
-    command({{"cmd", "open_room"}, {"room_id", roomId}});
+    command({{"cmd", "open_room"}, {"room_id", roomId}, {"hide_changes", hideChanges}});
 }
 
 void Rustrx::closeRoom()
@@ -1244,6 +1255,8 @@ void Rustrx::sendText(const QString &roomId, const QString &body, const QString 
         cmd.insert("emote", true);
     if (!options.value("mentions").toList().isEmpty())
         cmd.insert("mentions", options.value("mentions"));
+    if (!options.value("rooms").toList().isEmpty())
+        cmd.insert("rooms", options.value("rooms"));
     if (!threadRoot.isEmpty())
         cmd.insert("thread_root", threadRoot);
     if (!replyTo.isEmpty())
@@ -1598,6 +1611,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit qrGrant(ev);
     } else if (type == QLatin1String("user_info")) {
         emit userInfo(ev);
+    } else if (type == QLatin1String("member_names")) {
+        emit memberNames(ev.value("room_id").toString(), ev.value("names").toMap());
     } else if (type == QLatin1String("ignored_users")) {
         emit ignoredUsers(ev.value("users").toList());
     } else if (type == QLatin1String("draft")) {
@@ -1678,6 +1693,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         leaveIfNobodyLoggedIn();
     } else if (type == QLatin1String("account_notifications")) {
         a->notificationsOff = !ev.value("enabled").toBool();
+        a->notificationRules = ev;
+        a->notificationRules.remove(QStringLiteral("ev"));
         if (shown)
             emit stateChanged();
     } else if (type == QLatin1String("server_features")) {
@@ -1971,7 +1988,11 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     connect(lists, &RoomLists::roomRead, this, [this, a](const QString &roomId) { emit roomRead(roomId, a->key); });
     connect(lists, &RoomLists::invited, this,
             [this, a](const QString &roomId, const QString &roomName, const QString &inviter, bool direct, bool known) {
-        emit invited(roomId, roomName, inviter, direct, known, a->key);
+        // the account's Invitations switch off (.m.rule.invite_for_me): the
+        // invitation is in the list, with no notification; unknown: one
+        const QVariant rule = a->notificationRules.value(QStringLiteral("invites"));
+        if (!rule.isValid() || rule.isNull() || rule.toBool())
+            emit invited(roomId, roomName, inviter, direct, known, a->key);
     });
     connect(lists, &RoomLists::inviteGone, this, [this, a](const QString &roomId) { emit inviteGone(roomId, a->key); });
     // its own push registration, switched as the first account's is

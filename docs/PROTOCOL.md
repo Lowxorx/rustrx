@@ -51,12 +51,12 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### The open room
 | cmd | fields | answered by |
 |---|---|---|
-| `open_room` | `room_id` | `draft`, then `timeline` (repeatedly), `typing` |
+| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay) | `draft`, then `timeline` (repeatedly), `typing` |
 | `save_draft` | `room_id`, `text` ("" removes it; kept in the encrypted store), `thread_root?` (a thread's draft) | |
 | `close_room` | | |
 | `paginate_back` | `room_id`, `count?` (30) | `paginated` |
 | `timeline_resync` | `room_id`, `thread_root?` (the open thread's) | the next `timeline` (`thread_timeline`) is `full`; the UI asks when an event skips one of its stream or names an id it does not have |
-| `send_text` | `room_id`, `body`, `reply_to?`, `markdown?` (true), `emotes?` (shortcode → mxc: custom emoji in the HTML), `thread_root?`, `emote?` (an m.emote, as /me sends), `mentions?` (`{user_id, name}`: the names become pills, m.mentions; "@room" in the body mentions the room) | `timeline` |
+| `send_text` | `room_id`, `body`, `reply_to?`, `markdown?` (true), `emotes?` (shortcode → mxc: custom emoji in the HTML), `thread_root?`, `emote?` (an m.emote, as /me sends), `mentions?` (`{user_id, name}`: the names become pills, m.mentions; "@room" in the body mentions the room), `rooms?` (`{room_id, name}`, rooms of this account picked with #: the first place each name is written outside a link becomes a link to the room's matrix.to permalink, its alias else its id with via; no m.mentions; a room not found stays text) | `timeline` |
 | `notification_reply` | `room_id`, `body` (typed into a notification) | `reply_sent` once the server took it; `reply_failed` when it refused it, gave no answer within 20 seconds or anything failed before (never `error`): the message is taken back out of the queue and its text added to the room's draft (`draft`) |
 | `send_sticker` | `room_id`, `mxc`, `body`, `info?`, `thread_root?` | `timeline` |
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
@@ -65,11 +65,14 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?` | `timeline` |
 | `react` | `room_id`, `event_id`, `key` (toggles; on a state row of the open room too: sent to the room, or our own reaction there redacted) | `timeline` |
 | `redact` | `room_id`, `event_id?` or `txn_id?` (discards a local echo), `reason?` | `timeline` |
-| `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?` (as for `send_text`; the message's own pills and custom emoji stay where the new body still has the name or shortcode) | `timeline` |
+| `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode) | `timeline` |
 | `forward` | `room_id`, `event_id` (a message of this account), `to_room` (a joined room of the same account) | `forwarded`; the content as it reads now (its latest edit), without reply, thread or mentions; a file's or picture's address and key travel in it, nothing is uploaded again, except from an encrypted room into an unencrypted one: a file, picture, video, audio or sticker that carries its key is uploaded anew unencrypted (`forward_copy`), and a location goes without its map picture, so no key enters that room; polls, live locations, removed and unreadable messages are refused (`error`) |
 | `poll_vote` | `room_id`, `event_id`, `answers` (answer ids) | `timeline` |
+| `poll_start` | `room_id`, `question`, `answers` (texts; trimmed, empty ones left out, 2 to 20), `multiple` (each voter may pick up to all answers, else one), `disclosed` (votes shown while open, else once ended) | `timeline` (through the send queue, a local echo first); `error` for fewer than two answers or more than 20, or no question |
+| `poll_end` | `room_id`, `event_id` (one of our own open polls in the loaded timeline) | `timeline`; others' polls, ended ones and other messages are refused (`error`) |
 | `report` | `room_id`, `event_id`, `reason?` | |
-| `mark_read` | `room_id`, `private?` (a private receipt), `marker?` (default true; false leaves the fully-read marker), `event_id?` (read up to this message, never backwards; without it the whole room) | `rooms` |
+| `mark_read` | `room_id`, `private?` (a private receipt), `marker?` (default true; false leaves the fully-read marker), `event_id?` (read up to this message, never backwards; without it the whole room); clears `marked_unread` | `rooms` |
+| `mark_unread` | `room_id` (m.marked_unread, until a receipt or `mark_read` clears it) | `rooms` (`marked_unread`) |
 | `typing` | `room_id`, `typing?` | |
 | `set_presence` | `online` (offline is set at every login, before the first sync) | |
 | `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps) | `media` |
@@ -96,6 +99,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `get_notification_mode` | `room_id` | `notification_mode` |
 | `set_notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, other: the account's default) | `notification_mode` |
 | `set_account_notifications` | `enabled` (false: the server's master rule on, nothing notifies) | `account_notifications` |
+| `set_default_notification_mode` | `kind` (`dm`, `group`), `mode` (`all`, `mentions`; encrypted and unencrypted rooms alike) | `account_notifications` |
+| `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call), `enabled` | `account_notifications` |
+| `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
 | `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
 | `join_room` / `leave_room` | `room_id` | `rooms` |
@@ -106,7 +112,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `set_room_name` / `set_room_topic` | `room_id`, `name` / `topic` | `rooms` |
 | `invite` | `room_id`, `user_id` | |
 | `search` | `term` | `search_results` |
-| `search_rooms` | `term`, `server?` (a server's public directory; the own one without) | `room_search_results` |
+| `search_rooms` | `term`, `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`) | `room_search_results` |
 | `set_room_avatar` | `room_id`, `path`, `w?`, `h?` (a prepared picture) | `rooms` (through the sync) |
 | `refresh_rooms` | | `rooms`, built anew and full (for tests: `tools/test/dev.sh`) |
 | `rooms_resync` | | `rooms`, full (the UI lost track of the list's stream: see "Room list events") |
@@ -128,12 +134,14 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 |---|---|---|
 | `devices` | | `devices` |
 | `delete_device` | `device_id`, `password` | `device_deleted`; a server that asks for no password stage is said in `error` (an account service's devices are removed on its page, `devices`' `manage_url`) |
+| `rename_device` | `device_id`, `name` (trimmed; blank is an `error`) | `devices` |
 | `profile` | | `profile` |
 | `set_display_name` | `name` | |
 | `set_own_avatar` | `path` (a prepared picture) | `profile` |
 | `ignore_user` / `unignore_user` | `user_id` | `ignored_users` |
 | `ignored_users` | | `ignored_users` |
 | `user_info` | `user_id`, `room_id?` | `user_info` |
+| `member_names` | `room_id`, `user_ids` (at most 500 are looked up) | `member_names` |
 | `kick` / `ban` / `unban` | `room_id`, `user_id`, `reason?` | `user_info` |
 
 ### Moderation
@@ -224,7 +232,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `redact_progress` | `room_id`, `user_id`, `done`, `total`, `finished` |
 | `notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, `default`) |
 | `room_ring` | `room_id`, `ring` (the room's "Ring me in this room") |
-| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`); after every `logged_in` and on every change |
+| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls` (whether those rules are on; null where the server has none), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
 | `joined` | `room_id` |
 | `dm_ready` | `room_id`, `user_id` |
 | `room_search_results` | `term`, `server`, `rooms`: `{room_id, name, alias, topic, member_count, avatar_mxc, is_space, joined}` |
@@ -239,6 +247,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `devices` | `devices`: `{device_id, name, last_seen_ts, last_seen_ip, current, keys, verified, manage_url}` (`keys`: it has encryption keys; `verified`: cross-signed by us; `manage_url`: the account service's page that removes it, null without one), `account_url` (the account service's device list, or null): with an account service the server takes no password to remove a device |
 | `device_deleted` | `device_id` |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
+| `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default` |
 | `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
@@ -259,7 +268,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `call_url` | `room_id`, `url` (Element Call, for the WebView) |
 | `call_message` | `data` (for the page) |
 | `call_ended` | `room_id` |
-| `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring and the room's "Ring me in this room" is on; else the quiet line of a group call), `event_id`, `expires_ms` |
+| `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring, the room's "Ring me in this room" is on and the account's Calls rule too; else the quiet line of a group call), `event_id`, `expires_ms` |
 | `calls_allowed` | `room_id` |
 | `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `ring` (an invite in a room whose "Ring me in this room" is on; false makes it quiet, and false on every other type) |
 | `voip_sent` | `room_id`, `type`, `call_id` (from the content, "" without), `event_id` |
@@ -269,7 +278,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### Room object
 `room_id`, `name`, `topic`, `alias`, `avatar_path` (a cached file), `avatar_v`, `has_avatar`,
 `state` (`joined`, `invited`), `is_dm`, `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `encrypted`,
-`unread`, `joined_members`, `notifications`, `highlights`, `ts` (last activity, ms), `latest_event_id`,
+`unread`, `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights`, `ts` (last activity, ms), `latest_event_id`,
 `preview`, `preview_sender`, `preview_sender_avatar` (in a group, the cached picture of
 the latest message's sender, a file per picture shared by every room; null until the core has
 it, and the row comes again when it arrives; never for direct chats, invitations or one's own
@@ -324,7 +333,7 @@ has this display name, so the UI adds the user ID), `is_own`, `ts`, `read_by`, `
 message our own read receipt is on: the unread count runs from it), `editable`,
 `highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),
-`reactions` (`{key, count, me}`), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
+`reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`), `image`, `video`, `audio`, `file`
 (`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`),

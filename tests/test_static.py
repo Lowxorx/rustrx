@@ -438,6 +438,7 @@ def test_every_source_file_is_in_the_review_hints():
 
 LICENCE_EXEMPT = {
     "qml/emoji-data.js": "generated from Unicode data, its own licence note",
+    "qml/emoji-names.js": "generated from Unicode data, its own licence note",
 }
 
 
@@ -748,7 +749,8 @@ def test_room_pages_back_by_itself_only_a_few_times():
     by Tunables. Every page goes through one of those three places, so none
     can run on until the room's beginning by itself (audit C1).
     Planted-bugs: drop the autoPageMax check; reset autoPages per page
-    instead of on movementStarted; a fifth paginate_back sender."""
+    instead of on movementStarted; a fifth paginate_back sender; the room
+    search paging on without its searchMaxPages check."""
     page = read("qml/pages/RoomPage.qml")
     gate = _qml_function(page, "maybePaginate")
     idle = gate[gate.index("if (!list.moving)"):]
@@ -760,11 +762,16 @@ def test_room_pages_back_by_itself_only_a_few_times():
     assert len(resets) == 2 and any("onMovementStarted" in r for r in resets), resets
     assert "jumpPages >= Tunables.jumpMaxPages" in _qml_function(page, "tryJump")
     assert "seekPages < Tunables.readSeekPages" in _qml_function(page, "position")
-    # the only senders: pageSoon (every maybePaginate), the seek, a jump
+    # the only senders: pageSoon (every maybePaginate), the seek, a jump,
+    # and the room search's pages, which that page caps
     senders = [m.start() for m in re.finditer(r'cmd: "paginate_back"', page)]
     places = [page.index("id: pageSoon"), page.index(_qml_function(page, "position")),
-              page.index(_qml_function(page, "tryJump"))]
-    assert len(senders) == 3 and all(any(p <= s < p + 1500 for p in places) for s in senders)
+              page.index(_qml_function(page, "tryJump")), page.index(_qml_function(page, "searchOlder"))]
+    assert len(senders) == 4 and all(any(p <= s < p + 1500 for p in places) for s in senders)
+    search = read("qml/pages/RoomSearchPage.qml")
+    paged = search[search.index("onPaginated:"):][:400]
+    assert "pagesDone >= Tunables.searchMaxPages" in paged and "++page.pagesDone" in paged
+    assert re.search(r"readonly property int searchMaxPages: [1-9][0-9]?\b", read("qml/singletons/Tunables.qml"))
     assert "moreLater" in page and "page.maybePaginate(true)" in page[page.index("id: moreLater"):][:200]
 
 def _signals(header):
@@ -976,10 +983,13 @@ def test_rings_only_where_the_room_rings():
     Planted-bug: `let ring = asked_ring;` in the handler.
     Planted-bug: the push path back on `item.joined_members_count` alone."""
     call = read("core/src/core/call.rs")
-    assert "let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;" in call
+    assert "let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await\n" in call
     assert "let ring = ev.is_invite() && self.room_rings(&room.client()" in call
+    # and not while the account's Calls switch (.m.rule.call) is off
+    assert call.count("&& calls_ring(&room.client()).await;") == 2
     assert '"ring": ring,' in call and '"joined_members"' not in call
-    assert "let ring = ev.is_invite() && self.room_rings(&client, room_id.as_str(), item.joined_members_count).await;" in read("core/src/core/push.rs")
+    assert ("let ring = ev.is_invite() && self.room_rings(&client, room_id.as_str(), item.joined_members_count).await\n"
+            "                                    && super::call::calls_ring(&client).await;") in read("core/src/core/push.rs")
     assert 'const bool quiet = !ev.value("ring").toBool();' in read("src/Voip.cpp")
     assert "kRingMaxMembers" not in read("src/Keys.h")
     assert re.search(r"RING_MAX_MEMBERS: u64 = 2;", call)
@@ -1054,3 +1064,22 @@ def test_the_stand_in_never_pushes_the_app_out():
     assert "return 0;" in branch, branch
     unit = read("systemd/harbour-rustrx.service")
     assert re.search(r"^Restart=on-failure$", unit, re.M), unit
+
+
+def test_notification_rules_and_hidden_changes_are_wired():
+    """Settings > App > Notifications and "Hide joins, leaves and changes"
+    (0.8.6): the room page opens with the setting, the default is set for
+    encrypted and unencrypted rooms (the SDK keeps a rule for each), and
+    the Invitations switch keeps Rustrx's own invitation notification away.
+    Planted-bug: a bare rustrx.openRoom(roomId) in RoomPage; only
+    IsEncrypted::Yes set; the invited signal emitted without the gate."""
+    page = code(ROOT / "qml/pages/RoomPage.qml")
+    assert page.count("rustrx.openRoom(roomId, app.settings.hideChanges)") == 2
+    assert "rustrx.openRoom(roomId)" not in page
+    assert '{"hide_changes", hideChanges}' in read("src/Rustrx.cpp")
+    rooms = read("core/src/core/rooms.rs")
+    assert "for encrypted in [IsEncrypted::Yes, IsEncrypted::No]" in rooms
+    cpp = read("src/Rustrx.cpp")
+    gate = cpp.index('notificationRules.value(QStringLiteral("invites"))')
+    assert cpp.index("emit invited(roomId, roomName, inviter, direct, known, a->key);") > gate
+    assert "if (!rule.isValid() || rule.isNull() || rule.toBool())" in cpp

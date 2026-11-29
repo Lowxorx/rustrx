@@ -44,7 +44,7 @@ Page {
     readonly property bool inTimeline: rustrx.openRoomId === roomId
 
     Component.onCompleted: {
-        rustrx.openRoom(roomId)
+        rustrx.openRoom(roomId, app.settings.hideChanges)
         rustrx.command({ cmd: "image_packs", room_id: roomId })
         // what one may do here (a moderator's Remove, Pin) and the pins
         rustrx.command({ cmd: "room_settings", room_id: roomId })
@@ -98,12 +98,19 @@ Page {
                 atStart = false
                 paginating = false
                 autoPages = 0
-                rustrx.openRoom(roomId)
+                rustrx.openRoom(roomId, app.settings.hideChanges)
             }
             // opened by Answer on an incoming call: join it
             if (rustrx.takePendingCall() === roomId)
                 rustrx.command({ cmd: "call_start", room_id: roomId })
             readOnArrival()
+            // back from a search result: to that message, not to the old place
+            if (searchJump.length) {
+                var target = searchJump
+                searchJump = ""
+                anchor.release()
+                jumpTo(target)
+            }
             // the room's page, one swipe to the right; attached once the
             // transition is over (inside it the stack reports a binding loop)
             if (!infoAttached) attachInfo.start()
@@ -741,6 +748,8 @@ Page {
                 typing: true
                 packs: page.packs
                 emojiOpen: emojiDock.open
+                // not another room's, while this page is not the open room
+                timeline: page.inTimeline ? rustrx.timeline : null
                 //% "Message"
                 placeholderText: qsTrId("rustrx-ph-message")
                 //: %1 the room's name
@@ -943,6 +952,19 @@ Page {
         }
     }
     Timer { id: jumpRetry; interval: Tunables.menuCloseMs; onTriggered: page.tryJump() }
+
+    // Search in the room (RoomSearchPage, over the room's page): the
+    // message to jump to once this page is in front again, and one older
+    // page asked for while searching; false when none can be asked for
+    // now (one is on its way, the start is in, the room is not the open one)
+    property string searchJump
+    function searchOlder() {
+        if (paginating || atStart || !inTimeline) return false
+        paginating = true
+        rustrx.perf("room_page_search")
+        rustrx.command({ cmd: "paginate_back", room_id: roomId, count: scrollPage })
+        return true
+    }
     Timer { id: seekRetry; interval: Tunables.menuCloseMs; onTriggered: page.position() }
     Timer { id: flashOff; interval: Tunables.jumpFlashMs * 3; onTriggered: page.flashEventId = "" }
 

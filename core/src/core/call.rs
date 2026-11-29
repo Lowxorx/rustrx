@@ -372,6 +372,26 @@ impl VoipSeen {
     }
 }
 
+/// The account's Calls switch (Settings > App > Notifications), the
+/// server's .m.rule.call: off, a call comes here as the quiet notification
+/// a room without "Ring me in this room" gets, and the server pushes none.
+/// Rules that cannot be read ring as before.
+pub(crate) async fn calls_ring(client: &Client) -> bool {
+    match client.account().push_rules().await {
+        Ok(rules) => call_rule_on(&rules),
+        Err(e) => {
+            tracing::info!("ring: push rules not read: {e}");
+            true
+        }
+    }
+}
+
+/// A ruleset without the rule (an old server) rings.
+pub(crate) fn call_rule_on(rules: &matrix_sdk::ruma::push::Ruleset) -> bool {
+    use matrix_sdk::ruma::push::{PredefinedUnderrideRuleId, RuleKind};
+    rules.get(RuleKind::Underride, PredefinedUnderrideRuleId::Call.as_str()).is_none_or(|r| r.enabled())
+}
+
 impl Core {
     /// Incoming calls: a ring (or a group call's notification) from someone
     /// else that is still fresh becomes "call_ring"; the UI rings until it
@@ -403,7 +423,9 @@ impl Core {
             // rings only where the room's switch is on (0.8.5, before it
             // rooms of two, audit 0.8.4 NET-4): elsewhere it is the quiet
             // line of a group call
-            let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;
+            // and not while the account's Calls switch is off (calls_ring)
+            let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await
+                && calls_ring(&room.client()).await;
             let sender_name = match UserId::parse(sender.as_str()) {
                 Ok(u) => member_name(&room, &u).await,
                 Err(_) => sender.clone(),
@@ -439,7 +461,8 @@ impl Core {
         // particular rings only there (anyone in a big room could ring
         // every member's phone otherwise)
         let is_dm = room.is_direct().await.unwrap_or(false);
-        let ring = ev.is_invite() && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await;
+        let ring = ev.is_invite() && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await
+            && calls_ring(&room.client()).await;
         self.emit_voip(&ev, room.room_id().as_str(), &room_name(room), &sender_name, own, is_dm, ring);
         Some(ev)
     }
@@ -884,6 +907,20 @@ pub(crate) fn dev_call(call_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Calls switch is the server's .m.rule.call; a server without it
+    /// rings. Planted-bug: `is_some_and` (no rule, no ring), or the rule
+    /// looked up as an override (never found, always rings).
+    #[test]
+    fn calls_ring_by_the_call_rule() {
+        use matrix_sdk::ruma::push::{RuleKind, Ruleset};
+        let me = matrix_sdk::ruma::user_id!("@me:x");
+        let mut rules = Ruleset::server_default(me);
+        assert!(call_rule_on(&rules));
+        rules.set_enabled(RuleKind::Underride, ".m.rule.call", false).unwrap();
+        assert!(!call_rule_on(&rules));
+        assert!(call_rule_on(&Ruleset::new()));
+    }
 
     fn caps(list: &[&str]) -> Capabilities {
         serde_json::from_value(json!(list)).unwrap()

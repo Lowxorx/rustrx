@@ -55,7 +55,8 @@ ListItem {
         else rustrx.command(c)
     }
     readonly property bool invited: model.state === "invited"
-    readonly property bool hasUnread: model.notifications > 0 || model.unread > 0
+    // marked unread by hand ("Mark as unread"): unread, with no count
+    readonly property bool hasUnread: model.notifications > 0 || model.unread > 0 || model.marked_unread === true
     // a favourite with something unread glows (Settings): a band across the
     // row breathes with the app's one breath (app.favGlow), so all glowing
     // rows breathe together; a glowing row on screen counts itself in, and
@@ -326,7 +327,8 @@ ListItem {
                 // centres digits and shadow together (the author's eye)
                 x: shapes.x + pill.x + (pill.width - (mention ? mentionRoom : 0) - width) / 2 + unreadTextX
                 y: shapes.y + pill.y + (pill.height - height) / 2 + unreadTextY
-                text: model.notifications > 0 ? model.notifications : model.unread
+                // marked unread with no count: the pill alone, one circle
+                text: model.notifications > 0 ? model.notifications : model.unread > 0 ? model.unread : ""
                 // a tenth smaller than the size the pill is measured for: more
                 // room around the digits inside it
                 font.pixelSize: unreadFontSize
@@ -575,6 +577,12 @@ ListItem {
                 //% "Mark as read"
                 text: qsTrId("rustrx-me-mark-read")
                 onClicked: app.markRead(model.room_id, undefined, undefined, item.account >= 0 ? item.account : undefined)
+            }
+            MenuItem {
+                visible: !invited && !hasUnread && !model.is_space
+                //% "Mark as unread"
+                text: qsTrId("rustrx-me-mark-unread")
+                onClicked: item.send({ cmd: "mark_unread", room_id: model.room_id })
             }
             MenuItem {
                 visible: !invited

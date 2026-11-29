@@ -25,8 +25,26 @@ SilicaFlickable {
     id: tab
 
     property Item settings
+    // the shown account's notification rules (account_notifications)
+    readonly property var rules: rustrx.accountNotifications
+    readonly property var defaultChoices: [
+        //% "All messages"
+        { value: "all", text: qsTrId("rustrx-me-notify-all") },
+        //% "Mentions only"
+        { value: "mentions", text: qsTrId("rustrx-me-notify-mentions") }
+    ]
 
     contentHeight: column.height
+
+    // a default the server refused goes back and says why (ChoiceBox.revert)
+    Connections {
+        target: rustrx
+        onErrorOccurred: if (cmd === "set_default_notification_mode") {
+            var why = app.friendlyError(cmd, message)
+            dmDefault.revert(why)
+            groupDefault.revert("")
+        }
+    }
 
     // asked from Account's note on kept pictures: down to the storage, once
     // the tab has laid out
@@ -167,6 +185,73 @@ SilicaFlickable {
             checked: service.showBackgroundLine
             automaticCheck: false
             onClicked: service.showBackgroundLine = !service.showBackgroundLine
+        }
+
+        // the shown account's rules on its server, which its other apps
+        // follow too: the defaults, three of the server's own rules and the
+        // keywords (Element X and Fractal have the same set)
+        Note {
+            //: %1 the shown account's Matrix ID
+            //% "Kept on your server for %1, so every app of this account follows them:"
+            text: qsTrId("rustrx-la-rules-intro").arg(rustrx.userId)
+        }
+        ChoiceBox {
+            id: dmDefault
+            //% "Direct chats"
+            label: qsTrId("rustrx-la-default-dm")
+            enabled: tab.rules.dm !== undefined
+            value: tab.rules.dm
+            choices: tab.defaultChoices
+            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "dm", mode: value })
+        }
+        ChoiceBox {
+            id: groupDefault
+            //% "Groups"
+            label: qsTrId("rustrx-la-default-group")
+            enabled: tab.rules.group !== undefined
+            value: tab.rules.group
+            choices: tab.defaultChoices
+            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "group", mode: value })
+        }
+        TextSwitch {
+            // null: the server has no such rule
+            enabled: typeof tab.rules.room_mention === "boolean"
+            //% "@room mentions"
+            text: qsTrId("rustrx-la-rule-room-mention")
+            //% "A message to everyone in a room notifies, also where only mentions do."
+            description: qsTrId("rustrx-la-rule-room-mention-hint")
+            checked: tab.rules.room_mention === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "room_mention", enabled: !checked })
+        }
+        TextSwitch {
+            enabled: typeof tab.rules.invites === "boolean"
+            //% "Invitations"
+            text: qsTrId("rustrx-la-rule-invites")
+            //% "A notification when someone invites you to a room or a chat."
+            description: qsTrId("rustrx-la-rule-invites-hint")
+            checked: tab.rules.invites === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "invites", enabled: !checked })
+        }
+        TextSwitch {
+            enabled: typeof tab.rules.calls === "boolean"
+            //% "Calls"
+            text: qsTrId("rustrx-la-rule-calls")
+            //% "When off, a call comes as a quiet notification without ringing, and your server tells your other apps nothing of it."
+            description: qsTrId("rustrx-la-rule-calls-hint")
+            checked: tab.rules.calls === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "calls", enabled: !checked })
+        }
+        LinkRow {
+            enabled: tab.rules.keywords !== undefined
+            //% "Keywords"
+            text: qsTrId("rustrx-la-keywords")
+            description: (tab.rules.keywords || []).length ? tab.rules.keywords.join(", ")
+                         //% "Words that notify you like a mention."
+                         : qsTrId("rustrx-la-keywords-hint")
+            onClicked: pageStack.push(Qt.resolvedUrl("KeywordsPage.qml"))
         }
 
         //% "Appearance"
@@ -366,6 +451,18 @@ SilicaFlickable {
             onClicked: app.settings.gifLoop = !app.settings.gifLoop
         }
 
+        // membership and room changes out of the chat (the author's ask,
+        // 0.8.6); kicks and bans stay (the core's hidden_change)
+        TextSwitch {
+            //% "Hide joins, leaves and changes"
+            text: qsTrId("rustrx-la-hide-changes")
+            //% "Joins, leaves, invitations, new names and pictures of members, and changes of a room's name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens."
+            description: qsTrId("rustrx-la-hide-changes-hint")
+            checked: app.settings.hideChanges
+            automaticCheck: false
+            onClicked: app.settings.hideChanges = !app.settings.hideChanges
+        }
+
         // off: a ring is its notification only, Rustrx stays where it is
         // (the author's opt-out of the full-screen ring)
         TextSwitch {
@@ -377,6 +474,28 @@ SilicaFlickable {
             checked: app.settings.forceCallUi
             automaticCheck: false
             onClicked: app.settings.forceCallUi = !app.settings.forceCallUi
+        }
+
+        // a hardware keyboard (the Pro¹-X slider): which key sends; off keeps
+        // Enter a new line (src/ComposerKeys.h)
+        ChoiceBox {
+            //: settings choice: which key on a hardware keyboard sends a message
+            //% "Send with a hardware keyboard"
+            label: qsTrId("rustrx-la-send-key")
+            //: under the choice; Up is the arrow key
+            //% "Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Up in an empty message field edits your last message."
+            description: qsTrId("rustrx-la-send-key-hint")
+            value: app.settings.sendKey === "enter" || app.settings.sendKey === "ctrl" ? app.settings.sendKey : ""
+            choices: [
+                //: the send key choice: Enter starts a new line, as on the screen keyboard
+                //% "Off"
+                { value: "", text: qsTrId("rustrx-me-send-key-off") },
+                //% "Enter"
+                { value: "enter", text: qsTrId("rustrx-me-send-key-enter") },
+                //% "Ctrl+Enter"
+                { value: "ctrl", text: qsTrId("rustrx-me-send-key-ctrl") }
+            ]
+            onChosen: app.settings.sendKey = value
         }
 
         // which of a message's entries its long-press menu shows, and in

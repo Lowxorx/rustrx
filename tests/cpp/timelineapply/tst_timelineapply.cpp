@@ -251,6 +251,44 @@ private slots:
         QCOMPARE(m.rowOfEvent("$x"), 3);
     }
 
+    // Search in the room: text, sender name and user ID, any case, newest
+    // first, only what a jump can reach.
+    // Planted-bug: match case-sensitively, search the oldest rows first,
+    // or offer a join line or a local echo (no event id).
+    void searchFindsWhatAJumpReaches()
+    {
+        TimelineModel m;
+        QVariantMap a = msg("a", "Lunch at noon");
+        a.insert("sender", "@ann:x");
+        a.insert("sender_name", "Ann");
+        QVariantMap b = msg("b", "see you");
+        b.insert("sender", "@bob:x");
+        b.insert("sender_name", "Bob Lunchbox");
+        QVariantMap join = msg("j", "Ann joined");
+        join.insert("type", "membership");
+        QVariantMap echo = msg("e", "lunch?");
+        echo.remove("event_id");
+        QVariantMap poll = msg("p", "Where?");
+        poll.insert("type", "poll");
+        poll.insert("answers", QVariantList { QVariantMap { { "id", "1" }, { "text", "Canteen" } } });
+        QVariantMap date { { "id", "d" }, { "kind", "date" }, { "body", "lunch" } };
+        m.setItems({ a, date, b, join, echo, poll });
+
+        auto ids = [&m](const QString &t, int limit = 100) {
+            QStringList out;
+            for (const QVariant &v : m.search(t, limit))
+                out << v.toMap().value("event_id").toString();
+            return out;
+        };
+        QCOMPARE(ids("LUNCH"), QStringList({ "$b", "$a" }));
+        QCOMPARE(ids("@ann:x"), QStringList({ "$a" }));
+        QCOMPARE(ids("ann"), QStringList({ "$a" }));
+        QCOMPARE(ids("canteen"), QStringList({ "$p" }));
+        QCOMPARE(ids("lunch", 1), QStringList({ "$b" }));
+        QCOMPARE(ids("   "), QStringList());
+        QCOMPARE(m.search("noon", 10).at(0).toMap().value("sender_name").toString(), QString("Ann"));
+    }
+
     // the deltas end where the whole list would have
     void sameAsWholeList()
     {
@@ -261,6 +299,36 @@ private slots:
         QCOMPARE(rows(byDelta), rows(whole));
         for (int i = 0; i < whole.rowCount(); ++i)
             QCOMPARE(body(byDelta, i), body(whole, i));
+    }
+
+    // Up in an empty composer edits the newest own message its menu could
+    // edit: not someone else's, not one the core calls not editable, not a
+    // picture or a local echo without an event id; a text without a type
+    // counts as text. Planted-bugs: drop the is_own check (b is taken),
+    // drop the type check (the picture d is taken), search from the
+    // oldest row (a is taken).
+    void lastEditableIsTheNewestOwnText()
+    {
+        TimelineModel m;
+        auto own = [](const QString &id, const QString &type, bool editable = true) {
+            QVariantMap v = msg(id);
+            v.insert("is_own", true);
+            v.insert("editable", editable);
+            if (!type.isEmpty())
+                v.insert("type", type);
+            return v;
+        };
+        QVariantMap other = msg("b");
+        other.insert("editable", true);
+        QVariantMap echo = own("e", "text");
+        echo.insert("event_id", QString());
+        m.applyTimeline(ev(1, 1, true, { "a", "c", "x", "d", "b", "e" },
+                           { own("a", "text"), own("c", ""), own("x", "text", false), own("d", "image"), other, echo }));
+        QCOMPARE(rows(m).at(4), QStringLiteral("c"));
+        QCOMPARE(m.rowLastEditable(), 4);
+        TimelineModel none;
+        none.applyTimeline(ev(1, 1, true, { "b" }, { other }));
+        QCOMPARE(none.rowLastEditable(), -1);
     }
 };
 

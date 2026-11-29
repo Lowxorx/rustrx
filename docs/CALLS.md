@@ -17,7 +17,9 @@ the state machine is `src/Voip.cpp`. In an encrypted room the events go
 encrypted like messages. A ring needs a direct chat or the invite naming
 us, and it rings only where the room's "Ring me in this room" is on
 (0.8.5, the author's switch on the room's page; the core's `room_rings`
-and the `voip` event's `ring`). Where it is off, a classic call is quiet,
+and the `voip` event's `ring`), and while the account's Calls switch is
+on (Settings > App > Notifications, the server's `.m.rule.call`;
+`calls_ring`, 0.8.6). Where either is off, a classic call is quiet,
 its notification posted as a message's (no ringtone, normal urgency, no
 call page) with Answer and Decline, and an Element Call ring becomes the
 group call's quiet line ("Call in %1"). The switch is kept per account

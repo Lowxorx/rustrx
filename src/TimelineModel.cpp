@@ -707,6 +707,59 @@ int TimelineModel::rowOfKind(const QString &kind) const
     return -1;
 }
 
+int TimelineModel::rowLastEditable() const
+{
+    for (int i = 0; i < m_items.size(); ++i) {
+        const QVariantMap m = m_items.at(i).toMap();
+        const QString type = m.value(QStringLiteral("type")).toString();
+        if (m.value(QStringLiteral("is_own")).toBool() && m.value(QStringLiteral("editable")).toBool()
+                && !m.value(QStringLiteral("event_id")).toString().isEmpty()
+                && (type.isEmpty() || type == QLatin1String("text") || type == QLatin1String("emote")
+                    || type == QLatin1String("notice")))
+            return i;
+    }
+    return -1;
+}
+
+bool TimelineModel::searchMatches(const QVariantMap &item, const QString &text)
+{
+    if (text.isEmpty() || item.value(QStringLiteral("kind")).toString() != QLatin1String("event")
+            || item.value(QStringLiteral("event_id")).toString().isEmpty())
+        return false;
+    const QString type = item.value(QStringLiteral("type")).toString();
+    if (type == QLatin1String("membership") || type == QLatin1String("state") || type == QLatin1String("redacted")
+            || type == QLatin1String("utd") || type == QLatin1String("unknown"))
+        return false;
+    for (const char *key : { "body", "caption", "filename", "sender_name", "sender" })
+        if (item.value(QLatin1String(key)).toString().contains(text, Qt::CaseInsensitive))
+            return true;
+    for (const QVariant &a : item.value(QStringLiteral("answers")).toList())
+        if (a.toMap().value(QStringLiteral("text")).toString().contains(text, Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
+QVariantList TimelineModel::search(const QString &text, int limit) const
+{
+    QVariantList out;
+    const QString t = text.trimmed();
+    if (t.isEmpty())
+        return out;
+    for (int i = 0; i < m_items.size() && out.size() < limit; ++i) {
+        const QVariantMap m = m_items.at(i).toMap();
+        if (!searchMatches(m, t))
+            continue;
+        out.append(QVariantMap {
+            { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
+            { QStringLiteral("sender"), m.value(QStringLiteral("sender")) },
+            { QStringLiteral("sender_name"), m.value(QStringLiteral("sender_name")) },
+            { QStringLiteral("body"), m.value(QStringLiteral("body")) },
+            { QStringLiteral("ts"), m.value(QStringLiteral("ts")) },
+        });
+    }
+    return out;
+}
+
 int TimelineModel::rowOwnRead() const
 {
     indexRows();

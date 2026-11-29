@@ -104,6 +104,9 @@ pub(crate) const THREAD_FILL: u16 = 50;
 pub(crate) const ROOM_LIST_TIMELINE_LIMIT: u32 = 20;
 /// Rooms asked from the public directory per search.
 pub(crate) const SEARCH_ROOMS_LIMIT: u32 = 20;
+/// Names asked at once for the list of who reacted (one message's
+/// reactions; a key with more people than that shows the rest by id).
+pub(crate) const MEMBER_NAMES_MAX: usize = 500;
 /// People asked from the user directory per search.
 pub(crate) const SEARCH_USERS_LIMIT: u64 = 10;
 /// Characters of a room's latest message kept for the list (it shows 1 to

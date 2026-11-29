@@ -235,6 +235,7 @@ mod knock;
 mod media_cache;
 mod moderation;
 mod packs;
+mod polls;
 mod push;
 mod qrlink;
 mod rooms;

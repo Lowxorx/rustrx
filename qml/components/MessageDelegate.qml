@@ -123,6 +123,8 @@ ListItem {
                 reply: canAct && !failed && !cancellable ? 1 : 0,
                 thread: canAct && !failed && !inThread && !model.thread_root ? 1 : 0,
                 edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
+                // one's own poll while it is open
+                endpoll: own && sent && msgType === "poll" && !pollEnded ? 1 : 0,
                 // a picture's or file's caption or name too
                 copy: body.length > 0 ? 1 : 0,
                 save: (isMedia || isFile) && !failed ? 1 : 0,
@@ -201,6 +203,33 @@ ListItem {
         var t = 0
         for (var i = 0; i < pollAnswers.length; i++) t += pollAnswers[i].count
         return t
+    }
+    // a tap on an answer: with one answer allowed it is the vote; with
+    // several a tap adds that answer or takes it away again (the vote is
+    // the whole choice each time), no more than the poll allows
+    // (the choice sent last counts until the row brings the vote back: a
+    // second tap before the sync would build on the old one and drop the first)
+    property var pollSent: null
+    onPollAnswersChanged: pollSent = null
+    function pollVote(id) {
+        var max = model.max_selections > 1 ? model.max_selections : 1
+        var picked = [id]
+        if (max > 1) {
+            var had = false, i, before = []
+            if (pollSent !== null) before = pollSent.slice()
+            else for (i = 0; i < pollAnswers.length; i++) if (pollAnswers[i].mine) before.push(pollAnswers[i].id)
+            picked = []
+            for (i = 0; i < before.length; i++) {
+                if (before[i] === id) had = true
+                else picked.push(before[i])
+            }
+            if (!had) {
+                if (picked.length >= max) return
+                picked.push(id)
+            }
+        }
+        pollSent = picked
+        rustrx.command({ cmd: "poll_vote", room_id: roomId, event_id: msg.eventId, answers: picked })
     }
     readonly property bool canAct: isEvent && msgType !== "membership" && msgType !== "state" && msgType !== "redacted"
     // a reaction goes on state rows too: a wave on a join (Matrix allows one
@@ -822,7 +851,7 @@ ListItem {
                     }
 
                     // a poll: one line per answer with its votes; a tap votes
-                    // (or changes the vote) while it is open
+                    // (or changes the vote, pollVote) while it is open
                     Loader {
                         active: msgType === "poll"
                         visible: active
@@ -835,7 +864,7 @@ ListItem {
                                         width: parent.width
                                         height: Theme.itemSizeExtraSmall
                                         enabled: !msg.pollEnded
-                                        onClicked: rustrx.command({ cmd: "poll_vote", room_id: roomId, event_id: msg.eventId, answers: [modelData.id] })
+                                        onClicked: msg.pollVote(modelData.id)
                                         Rectangle {
                                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                                             height: parent.height - Theme.paddingSmall
@@ -1150,7 +1179,8 @@ ListItem {
                 model: reactionList
                 onItemAdded: pills.measure()
                 onItemRemoved: pills.measure()
-                // a tap toggles our own reaction with this key
+                // a tap toggles our own reaction with this key; a long press
+                // shows who reacted (all the message's reactions, from this one)
                 Item {
                     width: chipRow.width
                     height: chipRow.height
@@ -1180,6 +1210,8 @@ ListItem {
                     MouseArea {
                         anchors { fill: parent; margins: -Theme.paddingSmall }
                         onClicked: rustrx.command({ cmd: "react", room_id: roomId, event_id: msg.eventId, key: modelData.key })
+                        onPressAndHold: pageStack.push(Qt.resolvedUrl("../pages/ReactionsPage.qml"),
+                                                       { roomId: roomId, reactions: reactionList, startKey: modelData.key })
                     }
                 }
             }

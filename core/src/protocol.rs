@@ -46,7 +46,10 @@ pub(crate) enum Command {
     Logout,
 
     // --- the open room ---
-    OpenRoom { room_id: String },
+    /// `hide_changes`: joins, leaves, invitations, profile changes and the
+    /// room's name, picture and topic stay out of the timeline (kicks and
+    /// bans stay in; `hidden_change` in timeline.rs). Absent: all shown.
+    OpenRoom { room_id: String, hide_changes: Option<bool> },
     CloseRoom,
     /// Older history; answered by "paginated".
     PaginateBack { room_id: String, count: Option<u16> },
@@ -69,6 +72,9 @@ pub(crate) enum Command {
         /// people picked while typing: their names in the body become
         /// pills, and the message mentions them (m.mentions)
         mentions: Option<Vec<MentionArg>>,
+        /// rooms picked while typing (#): their names in the body become
+        /// links to them; nobody is mentioned by it
+        rooms: Option<Vec<RoomPillArg>>,
     },
     /// A reply typed into a notification: sent at once (not through the
     /// open timeline), then "reply_sent", or "reply_failed" once the server
@@ -123,8 +129,8 @@ pub(crate) enum Command {
     React { room_id: String, event_id: String, key: String },
     /// A sent event (event_id) is redacted, a local echo (txn_id) discarded.
     Redact { room_id: String, event_id: Option<String>, txn_id: Option<String>, reason: Option<String> },
-    /// `emotes` and `mentions` as for send_text; the message's own pills
-    /// and custom emoji stay where the new text still has them.
+    /// `emotes`, `mentions` and `rooms` as for send_text; the message's own
+    /// pills and custom emoji stay where the new text still has them.
     Edit {
         room_id: String,
         event_id: Option<String>,
@@ -132,6 +138,7 @@ pub(crate) enum Command {
         body: String,
         emotes: Option<std::collections::HashMap<String, String>>,
         mentions: Option<Vec<MentionArg>>,
+        rooms: Option<Vec<RoomPillArg>>,
     },
     /// A message of this account sent again into another of its rooms, as
     /// it reads now, without its reply or thread; a file's or picture's
@@ -139,6 +146,12 @@ pub(crate) enum Command {
     /// what cannot be read are refused. Answered by "forwarded".
     Forward { room_id: String, event_id: String, to_room: String },
     PollVote { room_id: String, event_id: String, answers: Vec<String> },
+    /// A new poll: the question, 2 to 20 answers (empty ones left out),
+    /// multiple choice or one answer, votes shown while open (disclosed)
+    /// or only once ended. Shows in the timeline as any message.
+    PollStart { room_id: String, question: String, answers: Vec<String>, multiple: bool, disclosed: bool },
+    /// Ends one of our own open polls.
+    PollEnd { room_id: String, event_id: String },
     Report { room_id: String, event_id: String, reason: Option<String> },
     /// The event's JSON as received (and its latest edit): "event_source".
     EventSource { room_id: String, event_id: String },
@@ -146,6 +159,9 @@ pub(crate) enum Command {
     /// marker (the unread line) until the messages were shown; event_id:
     /// read up to this message only (never backwards), else the whole room
     MarkRead { room_id: String, private: Option<bool>, marker: Option<bool>, event_id: Option<String> },
+    /// The room is marked unread (m.marked_unread) until a receipt or
+    /// mark_read clears it; the room list's row shows `marked_unread`.
+    MarkUnread { room_id: String },
     Typing { room_id: String, typing: Option<bool> },
     /// Shown as online to others (servers with presence on); offline is
     /// set at every login, before the first sync
@@ -169,6 +185,17 @@ pub(crate) enum Command {
     /// Notifications for the whole account (the server's master rule, which
     /// another client may have switched off): "account_notifications".
     SetAccountNotifications { enabled: bool },
+    /// The account's default for direct chats (`kind` "dm") or groups
+    /// ("group"): `mode` "all" or "mentions", encrypted and unencrypted
+    /// rooms alike. Answered by "account_notifications".
+    SetDefaultNotificationMode { kind: String, mode: String },
+    /// One of the server's own rules on or off: `rule` "room_mention"
+    /// (@room), "invites", "calls". Answered by "account_notifications".
+    SetPushRule { rule: String, enabled: bool },
+    /// A keyword that notifies like a mention (a content push rule on the
+    /// server), and taking one out. Answered by "account_notifications".
+    AddKeyword { keyword: String },
+    RemoveKeyword { keyword: String },
     SetFavourite { room_id: String, value: Option<bool> },
     SetLowPriority { room_id: String, value: Option<bool> },
     /// "Ring me in this room": whether a call there rings (call.rs, kept
@@ -233,6 +260,9 @@ pub(crate) enum Command {
     IgnoredUsers,
     /// One person for their page (in a room: power, what we may do): "user_info".
     UserInfo { user_id: String, room_id: Option<String> },
+    /// The names of some of a room's members, as the room shows them
+    /// (who reacted): "member_names".
+    MemberNames { room_id: String, user_ids: Vec<String> },
     /// Removes someone from a room; they may come back.
     Kick { room_id: String, user_id: String, reason: Option<String> },
     /// Removes someone and keeps them out.
@@ -298,6 +328,8 @@ pub(crate) enum Command {
     // --- account and devices ---
     Devices,
     DeleteDevice { device_id: String, password: String },
+    /// A new name for one of the own devices; "devices" again when done.
+    RenameDevice { device_id: String, name: String },
     Profile,
     SetDisplayName { name: String },
     IgnoreUser { user_id: String },
@@ -355,6 +387,14 @@ pub(crate) struct MentionArg {
     pub(crate) name: String,
 }
 
+/// A room linked in a message (#): one of this account's rooms, the name as
+/// written in the body.
+#[derive(Deserialize, Debug, Clone)]
+pub(crate) struct RoomPillArg {
+    pub(crate) room_id: String,
+    pub(crate) name: String,
+}
+
 /// A command from its JSON. Only an object is one: serde's internally
 /// tagged enums would also take a sequence with the tag first, so
 /// `["logout"]` would run.
@@ -382,14 +422,15 @@ mod tests {
         "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
-        "poll_vote", "report", "event_source", "mark_read", "typing", "set_presence", "get_media",
+        "poll_vote", "poll_start", "poll_end", "report", "event_source", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
         "fetch_emote", "image_packs", "add_user_emote",
-        "get_notification_mode", "set_notification_mode", "set_account_notifications", "set_favourite", "set_low_priority",
+        "get_notification_mode", "set_notification_mode", "set_account_notifications",
+        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring",
         "join_room", "leave_room", "join_by_id_or_alias", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -398,7 +439,7 @@ mod tests {
         "verification_confirm", "verification_mismatch", "verification_cancel",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
         "export_keys", "import_keys",
-        "devices", "delete_device", "profile", "set_display_name", "ignore_user",
+        "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
         "unignore_user", "storage_info", "clear_media",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
         "voip_send", "turn_server", "dev_ring",
@@ -406,7 +447,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 167;
+    const REQUIRED_FIELDS: usize = 185;
 
 
     /// The names serde knows, from its own error for an unknown tag
@@ -549,6 +590,8 @@ mod tests {
             json!({"cmd": "paginate_back", "room_id": "!a:b", "count": "30"}),
             json!({"cmd": "poll_vote", "room_id": "!a:b", "event_id": "$e", "answers": [1, 2]}),
             json!({"cmd": "poll_vote", "room_id": "!a:b", "event_id": "$e", "answers": "a"}),
+            json!({"cmd": "poll_start", "room_id": "!a:b", "question": "q", "answers": ["a", 2], "multiple": false, "disclosed": true}),
+            json!({"cmd": "poll_start", "room_id": "!a:b", "question": "q", "answers": ["a", "b"], "multiple": "no", "disclosed": true}),
             json!({"cmd": "knock_answer", "room_id": "!a:b", "user_id": "@u:b"}),
             json!({"cmd": "knock_answer", "room_id": "!a:b", "user_id": "@u:b", "accept": "true"}),
             json!({"cmd": "send_text", "room_id": "!a:b", "body": "x", "emotes": {"a": 1}}),
@@ -613,11 +656,13 @@ mod tests {
         }
         // an edit carries its custom emoji and people, as a new message
         let edit = json!({"cmd": "edit", "room_id": "!a:b", "event_id": "$e:b", "body": "hi Ann :w:",
-                          "emotes": {"w": "mxc://b/w"}, "mentions": [{"user_id": "@ann:b", "name": "Ann"}]});
+                          "emotes": {"w": "mxc://b/w"}, "mentions": [{"user_id": "@ann:b", "name": "Ann"}],
+                          "rooms": [{"room_id": "!r:b", "name": "#r:b"}]});
         match parse(edit).unwrap() {
-            Command::Edit { emotes, mentions, .. } => {
+            Command::Edit { emotes, mentions, rooms, .. } => {
                 assert_eq!(emotes.unwrap().get("w").map(String::as_str), Some("mxc://b/w"));
                 assert_eq!(mentions.unwrap()[0].user_id, "@ann:b");
+                assert_eq!(rooms.unwrap()[0].room_id, "!r:b");
             }
             other => panic!("{other:?}"),
         }

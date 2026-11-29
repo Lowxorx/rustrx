@@ -277,6 +277,14 @@ impl Core {
     /// A room's permalink with the servers that reach it (via), for sharing.
     pub(crate) async fn room_link(&'static self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;
+        let link = Self::permalink(&room).await?;
+        self.emit(json!({"ev": "room_link", "room_id": room_id, "link": link}));
+        Ok(())
+    }
+
+    /// A room's matrix.to link: its alias, else its id with the servers
+    /// that reach it (room_link, and a #room pill in a message).
+    pub(crate) async fn permalink(room: &Room) -> Result<String> {
         let mut link = room.matrix_to_permalink().await?.to_string();
         // a room ID without a server (room version 12) needs a server to ask
         // there; the SDK's link named none for a room of few members, and
@@ -288,7 +296,6 @@ impl Core {
                 link.push_str(own.as_str());
             }
         }
-        self.emit(json!({"ev": "room_link", "room_id": room_id, "link": link}));
-        Ok(())
+        Ok(link)
     }
 }

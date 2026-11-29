@@ -361,6 +361,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "is_fav": room.is_favourite(),
         "is_low": room.is_low_priority(),
         "unread": room.num_unread_messages(),
+        // "Mark as unread" (m.marked_unread): unread with no count
+        "marked_unread": room.is_marked_unread(),
         // how big the room is, for the room page (its member list loads later)
         "joined_members": room.joined_members_count(),
         // the server's counts, or the ones computed here from the push rules
@@ -551,15 +553,26 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
     }
 }
 
+/// One reaction key as the rows carry it: how many, whether we are among
+/// them, and who (their ids, each once, in the order they reacted; the
+/// list of who reacted asks for their names, member_names).
+pub(crate) fn reaction_json<'a>(key: &str, senders: impl Iterator<Item = &'a str>, own: &str) -> Value {
+    let mut ids: Vec<&str> = Vec::new();
+    for s in senders {
+        if !ids.contains(&s) {
+            ids.push(s);
+        }
+    }
+    json!({"key": key, "count": ids.len(), "me": ids.contains(&own), "senders": ids})
+}
+
 fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: &UserId) {
     match content {
         TimelineItemContent::MsgLike(m) => {
             let reactions: Vec<Value> = m
                 .reactions
                 .iter()
-                .map(|(key, senders)| {
-                    json!({"key": key, "count": senders.len(), "me": senders.contains_key(own)})
-                })
+                .map(|(key, senders)| reaction_json(key, senders.keys().map(|u| u.as_str()), own.as_str()))
                 .collect();
             if !reactions.is_empty() {
                 put(o, "reactions", reactions);
@@ -1182,6 +1195,17 @@ mod tests {
         // (the glob import shadows Option's None with the change "None")
         assert_eq!(membership_text(Option::None), "changed membership");
         assert_eq!(membership_text(Some(NotImplemented)), "changed membership");
+    }
+
+    /// A reaction key carries who reacted, each once and in order, the
+    /// count is theirs, "me" from the same list.
+    /// Planted-bug: count the senders before the duplicates go.
+    /// Planted-bug: "me" from the first sender only.
+    #[test]
+    fn reactions_carry_their_senders() {
+        let v = reaction_json("👍", ["@a:x", "@me:x", "@a:x"].into_iter(), "@me:x");
+        assert_eq!(v, json!({"key": "👍", "count": 2, "me": true, "senders": ["@a:x", "@me:x"]}));
+        assert_eq!(reaction_json("🎉", ["@b:x"].into_iter(), "@me:x")["me"], json!(false));
     }
 
     /// A sender's name: the display name when the profile is there, else

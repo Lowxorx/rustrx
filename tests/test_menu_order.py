@@ -27,7 +27,7 @@ def run(expr):
     return json.loads(out.stdout)
 
 
-DEFAULTS = ["reply", "thread", "edit", "copy", "save", "more",
+DEFAULTS = ["reply", "thread", "edit", "endpoll", "copy", "save", "more",
             "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
 
 
@@ -54,19 +54,29 @@ def split(rows, room, order="parse('')"):
 
 
 def test_split_by_the_line_and_skips_what_the_message_has_not():
-    # someone else's text: no Edit, no Save; nothing takes their place
-    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "save", "remove")}
+    # someone else's text: no Edit, no Save, not a poll; nothing takes their place
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "endpoll", "save", "remove")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "copy"]
     assert got["more"] == ["select", "link", "forward", "emoji", "source", "pin", "report"]
 
 
 def test_room_overflow_goes_first_on_the_more_page_in_order():
-    rows = {k: 1 for k in DEFAULTS}
+    # one's own text: everything but End poll
+    rows = {k: 1 for k in DEFAULTS if k != "endpoll"}
     got = split(rows, 2)
     assert got["direct"] == ["reply", "thread"]
     assert got["more"][:3] == ["edit", "copy", "save"]
     assert got["more"][3] == "select"
+
+
+def test_own_open_poll_has_end_poll_where_edit_would_be():
+    # a poll is never editable here: End poll stands in the menu in Edit's place
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "save", "copy")}
+    got = split(rows, 3)
+    assert got["direct"] == ["reply", "thread", "endpoll"]
+    # a stored order from before End poll gets it after Edit
+    assert run("parse('reply,thread,edit,copy,more,save')")[:4] == ["reply", "thread", "edit", "endpoll"]
 
 
 def test_emoji_take_one_line_each():

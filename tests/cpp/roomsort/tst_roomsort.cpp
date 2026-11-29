@@ -430,6 +430,31 @@ private slots:
         QCOMPARE(l.all(rooms), QStringList({ "u5", "n5", "u3", "n2u9", "u2", "quiet" }));
     }
 
+    // A room marked unread by hand ("Mark as unread") counts one: in the
+    // unread order above the quiet ones and below a real count of 2, and
+    // in the unread chats; a count it has already is not raised.
+    // Planted-bug: badgeCount ignores marked_unread.
+    // Planted-bug: the mark adds one to a count (u2 marked sorts as 3).
+    // Planted-bug: unreadRooms leaves out a room marked by hand.
+    void markedUnread()
+    {
+        const QVariantList rooms {
+            room("quiet"),
+            room("marked", { { "marked_unread", true } }),
+            room("u2m", { { "unread", 2 }, { "marked_unread", true } }),
+            room("u3", { { "unread", 3 } }),
+        };
+        Lists l(dir("marked"), { QStringLiteral("unread"), QVariant(), QVariant() });
+        QCOMPARE(l.all(rooms), QStringList({ "u3", "u2m", "marked", "quiet" }));
+        QCOMPARE(l.lists->unreadChats(), 3);
+        QCOMPARE(l.lists->unreadTotal(), 6);
+        // "Mark all as read" takes these, in the core's order
+        QStringList unread;
+        for (const QVariant &v : l.lists->unreadRooms())
+            unread << v.toMap().value("room_id").toString();
+        QCOMPARE(unread, QStringList({ "marked", "u2m", "u3" }));
+    }
+
     // Planted-bug: the name comparison is turned round (> 0).
     void nameOrder()
     {

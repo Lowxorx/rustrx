@@ -79,7 +79,8 @@ and a message's long-press menu can be put in your own order.
   message, its age, a star for favourites, and in front of the message a
   stop sign for muted rooms, a lock for encrypted ones and a check when
   your own last message was read. Long press to favourite, mark read or
-  leave.
+  unread (a badge without a number until you read it) or leave; "Mark all
+  as read" in the pulley menu.
 - A filter icon at the tabs: order by activity, unread first (most on top)
   or alphabetically; favourites on top and low priority at the bottom as
   switches; and a search that narrows the lists while you type, kept with
@@ -94,13 +95,21 @@ and a message's long-press menu can be put in your own order.
 - Conversations with text in markdown, replies that quote what they answer,
   spoilers (covered until tapped; `||text||` sends one), reactions (on
   joins and other state rows too), images, videos, audio, files, stickers,
-  polls, locations and state events. A long press shows the reactions row
+  polls (made on the room's page with "Create a poll": a question, two to
+  twenty answers, one or several choices, votes shown while open or only
+  at the end; a tap votes, and on a multiple-choice poll adds or takes
+  away an answer), locations and state events. "Search in this room" on
+  the room's page filters the loaded messages by text, sender name or user
+  ID, encrypted rooms too, and loads older ones on request; a tap goes to
+  the message in the chat. A long press on a reaction shows who
+  reacted, each reaction with its people; on a message, the reactions row
   and the entries above the menu's More… line, as many as the chat's
   height has room for (by default Reply, Reply in thread, Edit, Copy text
   and Save, where the message has them); the rest are on the "More…" page.
   Settings > App > Behaviour > "Longpress option order" puts the entries
   and the More… line in your own order by dragging them. The entries:
-  reply, reply in thread, edit and remove your own messages, copy the text
+  reply, reply in thread, edit and remove your own messages, end your own
+  poll, copy the text
   (a caption too), save to Downloads, select text, copy a link, forward to
   another room, add a custom emoji, view the source, pin, report, and
   cancel a running upload. A message that did not go out says so in red; a
@@ -123,7 +132,8 @@ and a message's long-press menu can be put in your own order.
   space (invited only, ask to join, members of the space, anyone);
   requests to join with a notification and a list to accept, decline or
   ban; asking to join yourself; a preview before joining by address or
-  link.
+  link. Joining by part of a name searches the public directories of your
+  server and matrix.org, or another server you name.
 - Classic 1:1 calls in direct chats, the ones Element Web and Android and
   nheko make (`m.call.*`): end-to-end encrypted in an encrypted chat, audio
   through GStreamer's WebRTC with Opus and an echo canceller, on the
@@ -150,7 +160,8 @@ and a message's long-press menu can be put in your own order.
 - Emoji as Twemoji pictures; an emoji picker in the keyboard's place
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
-  emoji" for one you see; reactions with any text.
+  emoji" for one you see; reactions with any text. ":" and a name in the
+  message field offers matching emoji, "#" offers your rooms to link.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
   a picture, video or file, or record a voice message (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,
@@ -202,7 +213,7 @@ and a message's long-press menu can be put in your own order.
   picture and display name, a security ring that turns green once the
   store is encrypted, the device verified, a recovery key set and the
   other devices verified, with each gap named; Encryption and the
-  logged-in Devices, Link a new device, classic sync, the debug log, and
+  logged-in Devices (renamed with a long press), Link a new device, classic sync, the debug log, and
   Log out now under Danger Zone. Privacy: read receipts,
   typing, showing as online (off by default), what pictures and videos
   leave without (nothing, the location, or all metadata but which way up

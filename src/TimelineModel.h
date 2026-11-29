@@ -77,6 +77,19 @@ public:
     Q_INVOKABLE int rowOfKind(const QString &kind) const;
     // the newest message our own read receipt is on (-1: not loaded)
     Q_INVOKABLE int rowOwnRead() const;
+    // the newest of our own messages its menu offers Edit for (a sent text,
+    // emote or notice the core calls editable), or -1: Up in an empty
+    // composer edits it
+    Q_INVOKABLE int rowLastEditable() const;
+    // Search in the room: the loaded messages whose text (a caption, a
+    // file's name, a poll's question or answers), sender name or user ID
+    // holds text, ignoring case, newest first, at most limit of them:
+    // { event_id, sender, sender_name, body, ts }. It runs on what the
+    // client holds, so encrypted rooms are searched too. Sent messages only
+    // (a jump needs the event id); no dates, join or state lines, removed
+    // or unreadable ones.
+    Q_INVOKABLE QVariantList search(const QString &text, int limit) const;
+    static bool searchMatches(const QVariantMap &item, const QString &text);
     // the message a reader has read up to when the row was on screen: the
     // row's own, or the next older one (past dates, the unread line and
     // messages still being sent); empty when there is none

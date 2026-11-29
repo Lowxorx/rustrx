@@ -50,6 +50,7 @@
 #include "FrameStats.h"
 #include "Perf.h"
 #include "AvatarProvider.h"
+#include "ComposerKeys.h"
 #include "KeyboardSlide.h"
 #include "Twemoji.h"
 #include "PrivateSettings.h"
@@ -154,6 +155,7 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<Voip>("Rustrx", 1, 0, "Voip", "owned by rustrx");
     // the settings other apps must not reach (components/Settings.qml)
     qmlRegisterType<PrivateSettings>("Rustrx", 1, 0, "PrivateSettings");
+    qmlRegisterType<ComposerKeys>("Rustrx", 1, 0, "ComposerKeys");
     // the tuned numbers (import Rustrx 1.0): one registration serves the
     // window's engine and Service.qml's
     qmlRegisterSingletonType(QUrl::fromLocalFile(SailfishApp::pathTo(QStringLiteral("qml/singletons/Tunables.qml")).toLocalFile()),

@@ -31,11 +31,13 @@ static bool isInvited(const QVariantMap &room)
     return room.value("state").toString() == QLatin1String("invited");
 }
 
-// the number a room's badge shows: notifications, else unread messages
+// the number a room's badge stands for: notifications, else unread
+// messages; a room marked unread by hand counts one (as the SDK counts it)
 static int badgeCount(const QVariantMap &room)
 {
     const int n = room.value("notifications").toInt();
-    return n > 0 ? n : room.value("unread").toInt();
+    const int c = n > 0 ? n : room.value("unread").toInt();
+    return c > 0 ? c : (room.value("marked_unread").toBool() ? 1 : 0);
 }
 
 RoomLists::RoomLists(QSettings *settings, const QString &prefix, QObject *parent)
@@ -318,6 +320,17 @@ RoomModel *RoomLists::targets() const
 QVariantMap RoomLists::roomInfo(const QString &roomId) const
 {
     return m_roomsById.value(roomId);
+}
+
+QVariantList RoomLists::unreadRooms() const
+{
+    QVariantList out;
+    for (const QVariant &v : m_lastRooms) {
+        const QVariantMap r = v.toMap();
+        if (!isInvited(r) && !r.value("is_space").toBool() && badgeCount(r) > 0)
+            out << r;
+    }
+    return out;
 }
 
 QVariantMap RoomLists::firstUnread() const

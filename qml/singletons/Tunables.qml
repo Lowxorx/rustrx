@@ -114,10 +114,17 @@ QtObject {
     readonly property int jumpMaxPages: 10
     // a room opening: older pages loaded at most to find its unread line
     readonly property int readSeekPages: 10
+    // search in the room: older pages (of 50 messages) loaded at most per
+    // "Search older messages", and the most results listed
+    readonly property int searchMaxPages: 20
+    readonly property int searchMaxResults: 200
     // the original's highlight fades in this long (and stays three times it)
     readonly property int jumpFlashMs: 400
     // members offered while typing an @mention
     readonly property int mentionSuggestions: 5
+    // emoji offered while typing ":" and a name (rooms after "#" take the
+    // mentions' number)
+    readonly property int emojiSuggestions: 5
     // people offered in the invite dialog while typing
     readonly property int inviteContactsMax: 8
     // lines of a quoted message

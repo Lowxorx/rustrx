@@ -24,7 +24,8 @@ import "../components"
 // that (with an optional message). A private space may not give a preview;
 // joining and asking are offered all the same. Part of a name finds rooms
 // and spaces while typing, in the own server's public directory and in
-// matrix.org's (the biggest); a tap takes one's address.
+// matrix.org's (the biggest), or in another server's chosen under the
+// field; a tap takes one's address.
 Page {
     id: page
 
@@ -82,6 +83,14 @@ Page {
     property string searched
     // directory answers still out
     property int searching
+    // the directory searched: "" the own server's and matrix.org's, else
+    // one server's (typed in "Other server", kept in app.directoryServers)
+    property string directory
+    // the servers the last search asked ("" the own one): a late answer
+    // from another choice does not mix in
+    property var askedServers: []
+    // a server name as the directory takes it: name or IP, an optional port
+    function isServerName(t) { return /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$/.test(t) }
     readonly property string ownServer: rustrx.userId.indexOf(":") > 0 ? rustrx.userId.slice(rustrx.userId.indexOf(":") + 1) : ""
     // a full address or room ID goes to the preview; anything else is searched
     function isAddress(t) { return /^[#!][^:\s]+:\S+$/.test(t) }
@@ -90,10 +99,25 @@ Page {
         if (term.length < Tunables.minSearchChars || isAddress(addressField.text.trim())) return
         searched = term
         found = []
+        if (directory.length) {
+            askedServers = [directory]
+            searching = 1
+            rustrx.command({ cmd: "search_rooms", term: term, server: directory })
+            return
+        }
         var big = ownServer !== Tunables.bigDirectoryServer
-        searching = big ? 2 : 1
+        askedServers = big ? ["", Tunables.bigDirectoryServer] : [""]
+        searching = askedServers.length
         rustrx.command({ cmd: "search_rooms", term: term })
         if (big) rustrx.command({ cmd: "search_rooms", term: term, server: Tunables.bigDirectoryServer })
+    }
+    // another directory chosen: the search again, there
+    function chooseDirectory(server) {
+        directory = server
+        if (addressField.text.trim().length >= Tunables.minSearchChars && !isAddress(addressField.text.trim())) {
+            searchLater.stop()
+            search()
+        }
     }
     function take(room) {
         addressField.text = room.alias || room.room_id
@@ -151,7 +175,7 @@ Page {
         }
         onKnocked: { page.waiting = false; page.asked = true }
         onRoomSearchResults: {
-            if (results.term !== page.searched) return
+            if (results.term !== page.searched || page.askedServers.indexOf(results.server || "") < 0) return
             page.searching = Math.max(0, page.searching - 1)
             var all = page.found.slice(), seen = {}
             for (var i = 0; i < all.length; i++) seen[all[i].room_id] = true
@@ -175,6 +199,32 @@ Page {
                 page.notFound = page.isNotFound(message || "")
             }
             if (cmd === "search_rooms") page.searching = Math.max(0, page.searching - 1)
+        }
+    }
+
+    Component {
+        id: serverDialog
+        Dialog {
+            id: serverDialogPage
+            readonly property string server: field.text.trim().toLowerCase()
+            canAccept: page.isServerName(server)
+            Column {
+                width: parent.width
+                // the name of the choice that opened it
+                DialogHeader { title: qsTrId("rustrx-me-directory-other") }
+                TextField {
+                    id: field
+                    width: parent.width
+                    //% "Server, like example.org"
+                    label: qsTrId("rustrx-la-directory-server")
+                    placeholderText: label
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
+                    focus: true
+                    EnterKey.enabled: serverDialogPage.canAccept
+                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                    EnterKey.onClicked: serverDialogPage.accept()
+                }
+            }
         }
     }
 
@@ -212,6 +262,43 @@ Page {
                     page.problem = ""
                     page.notFound = false
                     searchLater.restart()
+                }
+            }
+
+            // where a name is searched: the own server's directory and
+            // matrix.org's, another server typed once, or a new one
+            ChoiceBox {
+                id: directoryBox
+                visible: !page.known && !page.loading
+                //: the public room directory a name is searched in
+                //% "Directory"
+                label: qsTrId("rustrx-la-join-directory")
+                value: page.directory
+                choices: {
+                    var first = page.ownServer.length && page.ownServer !== Tunables.bigDirectoryServer
+                    //: %1 the own homeserver, like tchncs.de; matrix.org's directory is searched too
+                    //% "%1 and matrix.org"
+                            ? qsTrId("rustrx-la-directory-own-and-big").arg(page.ownServer) : Tunables.bigDirectoryServer
+                    var list = [{ value: "", text: first }]
+                    for (var i = 0; i < app.directoryServers.length; i++)
+                        list.push({ value: app.directoryServers[i], text: app.directoryServers[i] })
+                    //: opens a field for the name of a server whose public directory is searched
+                    //% "Other server"
+                    list.push({ value: "*other*", text: qsTrId("rustrx-me-directory-other") })
+                    return list
+                }
+                onChosen: {
+                    if (value !== "*other*") { page.chooseDirectory(value); return }
+                    var dialog = pageStack.push(serverDialog)
+                    dialog.accepted.connect(function () {
+                        var server = dialog.server
+                        if (app.directoryServers.indexOf(server) < 0 && server !== page.ownServer)
+                            app.directoryServers = app.directoryServers.concat([server])
+                        page.chooseDirectory(server === page.ownServer ? "" : server)
+                        // the box off "Other server", also when the server was the one shown
+                        directoryBox.revert()
+                    })
+                    dialog.rejected.connect(function () { directoryBox.revert() })
                 }
             }
 

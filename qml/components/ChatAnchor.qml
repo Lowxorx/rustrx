@@ -142,6 +142,10 @@ Item {
         trace.log("anchor-apply", "index=" + index)
     }
 
+    // the hold ends without putting the place back: the page moves the
+    // chat itself on its return (a search result's jump)
+    function release() { pending = false }
+
     // the page's status: noted on leaving, held from the first frame back
     function pageStatus(s) {
         if (s === PageStatus.Deactivating) {

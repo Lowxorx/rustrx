@@ -128,7 +128,8 @@ impl Core {
                             if wake {
                                 let sender_name = item.sender_display_name.clone().unwrap_or_else(|| ev.sender.clone());
                                 let own = client.user_id().is_some_and(|u| u.as_str() == ev.sender);
-                                let ring = ev.is_invite() && self.room_rings(&client, room_id.as_str(), item.joined_members_count).await;
+                                let ring = ev.is_invite() && self.room_rings(&client, room_id.as_str(), item.joined_members_count).await
+                                    && super::call::calls_ring(&client).await;
                                 self.emit_voip(&ev, room_id.as_str(), &item.room_computed_display_name, &sender_name, own,
                                                item.is_direct_message_room, ring);
                             }

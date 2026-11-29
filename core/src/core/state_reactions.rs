@@ -195,13 +195,13 @@ impl StateReactions {
         senders.iter().find(|(s, _)| s == own).map(|(_, id)| id.clone())
     }
 
-    /// `reactions` as messages have it (`{key, count, me}`), None when none.
+    /// `reactions` as messages have it (`{key, count, me, senders}`), None when none.
     pub(crate) fn json(&self, target: &str, own: &str) -> Option<Value> {
         let keys = self.targets.get(target)?;
         let list: Vec<Value> = keys
             .iter()
             .filter(|(_, senders)| !senders.is_empty())
-            .map(|(key, senders)| json!({"key": key, "count": senders.len(), "me": senders.iter().any(|(s, _)| s == own)}))
+            .map(|(key, senders)| crate::serialize::reaction_json(key, senders.iter().map(|(s, _)| s.as_str()), own))
             .collect();
         (!list.is_empty()).then(|| Value::Array(list))
     }
@@ -533,7 +533,8 @@ mod tests {
         assert_eq!(redacted_by(&json!({"type": "m.reaction", "redacts": "$r2"})), None);
     }
 
-    /// Counted per key and sender, "me" for our own, keys in the order they came.
+    /// Counted per key and sender, "me" for our own, keys and senders in
+    /// the order they came (the list of who reacted).
     /// Planted-bug: count every event instead of each sender once (the
     /// sync's copy of a fetched reaction counts twice).
     #[test]
@@ -543,8 +544,8 @@ mod tests {
             c.add(&reaction_of(&reaction(id, who, "$join", key)).unwrap());
         }
         assert_eq!(c.json("$join", "@me:x"), Some(json!([
-            {"key": "👋", "count": 2, "me": true},
-            {"key": "🎉", "count": 1, "me": false},
+            {"key": "👋", "count": 2, "me": true, "senders": ["@a:x", "@me:x"]},
+            {"key": "🎉", "count": 1, "me": false, "senders": ["@b:x"]},
         ])));
         assert_eq!(c.json("$join", "@b:x").unwrap()[1]["me"], json!(true));
         assert_eq!(c.own("$join", "👋", "@me:x"), Some("$2".into()));
@@ -571,7 +572,7 @@ mod tests {
         c.add(&reaction_of(&reaction("$2", "@b:x", "$join", "🎉")).unwrap());
         assert!(c.remove("$1"));
         assert!(!c.remove("$1"));
-        assert_eq!(c.json("$join", "@a:x"), Some(json!([{"key": "🎉", "count": 1, "me": false}])));
+        assert_eq!(c.json("$join", "@a:x"), Some(json!([{"key": "🎉", "count": 1, "me": false, "senders": ["@b:x"]}])));
         assert!(!c.add(&wave));
         assert!(c.remove("$2"));
         assert_eq!(c.json("$join", "@a:x"), None);
@@ -591,7 +592,7 @@ mod tests {
             {"kind": "date"},
         ]);
         let counts = shared.lock();
-        assert_eq!(counts.of_row(&items[0], "@a:x"), Some(json!([{"key": "👋", "count": 1, "me": true}])));
+        assert_eq!(counts.of_row(&items[0], "@a:x"), Some(json!([{"key": "👋", "count": 1, "me": true, "senders": ["@a:x"]}])));
         assert_eq!(counts.of_row(&items[1], "@a:x"), None);
         assert_eq!(counts.of_row(&items[2], "@a:x"), None);
     }
@@ -616,7 +617,7 @@ mod tests {
         assert_eq!(c.to_fetch("$join"), Some(true));
         assert_eq!(c.to_fetch("$join"), None);
         assert!(c.replace("$join", &[party.clone()]));
-        assert_eq!(c.json("$join", "@a:x"), Some(json!([{"key": "🎉", "count": 1, "me": false}])));
+        assert_eq!(c.json("$join", "@a:x"), Some(json!([{"key": "🎉", "count": 1, "me": false, "senders": ["@b:x"]}])));
         assert!(!c.replace("$join", &[party]));
         // failed: not asked again in this open, at the next one
         assert_eq!(c.to_fetch("$new"), Some(false));

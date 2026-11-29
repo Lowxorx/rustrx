@@ -183,6 +183,7 @@ Page {
                 rootId: page.rootId
                 drafts: true
                 emojiOpen: emojiDock.open
+                timeline: rustrx.thread
                 //% "Reply in the thread"
                 placeholderText: qsTrId("rustrx-ph-thread")
                 Component.onCompleted: {

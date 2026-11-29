@@ -237,6 +237,28 @@ Page {
                         visible: running
                     }
                 }
+                // the loaded messages filtered, older ones paged in on request
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-search"
+                    iconSize: Theme.iconSizeMedium
+                    //: room page line: opens the search in this room's loaded messages
+                    //% "Search in this room"
+                    text: qsTrId("rustrx-bt-room-search")
+                    onClicked: pageStack.push(Qt.resolvedUrl("RoomSearchPage.qml"), { roomId: roomId, roomName: info.name || "" })
+                }
+                // the composer's push-up menu holds its four entries
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-levels"
+                    iconSize: Theme.iconSizeMedium
+                    //: room page line: opens the page that makes a new poll in this room
+                    //% "Create a poll"
+                    text: qsTrId("rustrx-bt-create-poll")
+                    onClicked: pageStack.push(Qt.resolvedUrl("PollPage.qml"), { roomId: roomId, roomName: info.name || "" })
+                }
             }
 
             // name and topic: fields for moderators, labels for everyone else.

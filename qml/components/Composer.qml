@@ -18,6 +18,8 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../commands.js" as Commands
+import "../completion.js" as Completion
+import "../emoji-names.js" as EmojiNames
 
 // The text field with its emoji and Send buttons, and the line above it
 // for a reply, an edit or a text reaction in progress. Used by the room
@@ -36,6 +38,9 @@ Column {
     property var packs: []
     // the emoji picker is open: the button shows it
     property bool emojiOpen
+    // the messages Up edits from (a hardware keyboard): the room's timeline
+    // or the thread's
+    property var timeline
 
     property alias placeholderText: input.placeholderText
     property alias label: input.label
@@ -175,7 +180,7 @@ Column {
         if (mode === "edit") {
             if (text !== targetText)
                 rustrx.command({ cmd: "edit", room_id: roomId, event_id: targetId, body: text,
-                                 emotes: emotesIn(text), mentions: mentionsIn(text) })
+                                 emotes: emotesIn(text), mentions: mentionsIn(text), rooms: roomsIn(text) })
             cancel()
             input.forceActiveFocus()
             return
@@ -194,8 +199,9 @@ Column {
         else if (c.invite) rustrx.command({ cmd: "invite", room_id: roomId, user_id: c.invite })
         else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
         else rustrx.sendText(roomId, c.send, mode === "reply" ? targetId : "", emotesIn(c.send), rootId,
-                             { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(c.send) })
+                             { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
         picked = []
+        pickedRooms = []
         put("")
         if (drafts) rustrx.setDraft(roomId, "", rootId)
         mode = ""; targetId = ""; targetText = ""
@@ -245,7 +251,7 @@ Column {
         membersAsked = true
         rustrx.command({ cmd: "room_members", room_id: roomId })
     }
-    onRoomIdChanged: { members = []; membersAsked = false; picked = [] }
+    onRoomIdChanged: { members = []; membersAsked = false; picked = []; pickedRooms = [] }
     Connections {
         target: rustrx
         // mentions offer only those in the room (the list has the invited and
@@ -254,6 +260,8 @@ Column {
         onMembers: if (composer.membersAsked && roomId === composer.roomId) composer.members = members.filter(function (m) { return !m.membership || m.membership === "join" })
     }
     function suggestions() {
+        if (emojiQuery !== null) return emojiSuggestions()
+        if (roomQuery !== null) return roomSuggestions()
         if (!mentioning) return []
         var q = mentionQuery.toLowerCase(), out = []
         if ("room".indexOf(q) === 0)
@@ -283,10 +291,106 @@ Column {
     }
     // the picked people whose names are still in the text
     function mentionsIn(text) {
+        return Completion.stillIn(text, picked)
+    }
+
+    // ":" and two letters list the emoji whose name has them (the packs'
+    // custom emoji by shortcode first, then Unicode's names); a tap puts
+    // the emoji in. Not for a text reaction (a custom one would be its
+    // shortcode as text)
+    readonly property string beforeCursor: input.activeFocus ? input.text.slice(0, input.cursorPosition) : ""
+    readonly property var emojiQuery: mode === "react" ? null : Completion.emojiQuery(beforeCursor)
+    // a custom emoji's picture arrived: the list asks again
+    property int emoteTick
+    Connections {
+        target: rustrx
+        onEmoteReady: if (composer.emojiQuery !== null) composer.emoteTick++
+    }
+    function emojiSuggestions() {
+        var tick = emoteTick
+        var found = Completion.emojiMatches(emojiQuery, EmojiNames.text, packs, Tunables.emojiSuggestions)
         var out = []
-        for (var i = 0; i < picked.length; i++)
-            if (text.indexOf(picked[i].name) >= 0) out.push(picked[i])
+        for (var i = 0; i < found.length; i++) {
+            var f = found[i]
+            var unicode = f.emoji !== undefined
+            var picture = unicode ? rustrx.emojiUrl(f.emoji) : rustrx.emotePath(f.mxc)
+            // the line: the emoji (its picture, else itself or its
+            // shortcode until the picture is there), then its name
+            out.push({ kind: "emoji", emoji: f, name: unicode ? f.emoji : f.name,
+                       info: unicode || picture ? f.name : "", picture: picture })
+        }
         return out
+    }
+
+    // "#" and some letters list the account's rooms whose name or address
+    // has them; a tap writes the address (else the name), and the message
+    // links it to the room (the core's with_room_pills). The rooms are read
+    // once as "#" is typed, not per letter
+    property var pickedRooms: []
+    property var roomRows: []
+    readonly property var roomQuery: mode === "react" ? null : Completion.roomQuery(beforeCursor)
+    onRoomQueryChanged: {
+        if (roomQuery === null) { if (roomRows.length) roomRows = []; return }
+        if (roomRows.length) return
+        var rows = [], list = rustrx.targets
+        for (var i = 0; i < list.count; i++) {
+            var r = list.get(i)
+            // rooms only: a chat with one person is not linked
+            if (!r.is_dm && !r.is_space) rows.push({ room_id: r.room_id, name: r.name || "", alias: r.alias || "" })
+        }
+        roomRows = rows
+    }
+    function roomSuggestions() {
+        var found = Completion.roomMatches(roomQuery, roomRows, Tunables.mentionSuggestions)
+        var out = []
+        for (var i = 0; i < found.length; i++)
+            out.push({ kind: "room", room: found[i], name: found[i].text, info: found[i].info || found[i].name })
+        return out
+    }
+    function roomsIn(text) {
+        return Completion.stillIn(text, pickedRooms)
+    }
+
+    // what was typed from its trigger (":", "#") to the cursor, replaced
+    function replaceTyped(trigger, str) {
+        var cursor = input.cursorPosition
+        var start = input.text.slice(0, cursor).lastIndexOf(trigger)
+        if (start < 0) return
+        input.text = input.text.slice(0, start) + str + " " + input.text.slice(cursor)
+        input.cursorPosition = start + str.length + 1
+    }
+    function pickSuggestion(s) {
+        if (s.kind === "emoji") {
+            replaceTyped(":", Completion.emojiText(s.emoji))
+        } else if (s.kind === "room") {
+            replaceTyped("#", s.room.text)
+            var p = pickedRooms.slice()
+            p.push({ room_id: s.room.room_id, name: s.room.text })
+            pickedRooms = p
+        } else {
+            pickMention(s)
+        }
+    }
+
+    // Up in an empty field (a hardware keyboard): the newest own message
+    // its menu could edit, as in nheko and Element
+    function editLast() {
+        if (!timeline) return
+        var row = timeline.rowLastEditable()
+        if (row < 0) return
+        var m = timeline.get(row)
+        edit(m.event_id, m.body || "")
+    }
+    // the slide-out keyboard's keys (src/ComposerKeys.h): which one sends
+    // (App > Behaviour), Up edits
+    ComposerKeys {
+        target: input._editor
+        sendKey: app.settings.sendKey
+        slideOpen: keyboardSlide.open
+        upEdits: input.text.length === 0 && composer.mode === "" && !input.inputMethodComposing
+        onSendPressed: composer.send()
+        onNewlinePressed: composer.insert("\n")
+        onEditLastPressed: composer.editLast()
     }
     Column {
         width: parent.width
@@ -295,12 +399,26 @@ Column {
             BackgroundItem {
                 width: parent.width
                 height: Theme.itemSizeSmall
-                onClicked: composer.pickMention(modelData)
+                onClicked: composer.pickSuggestion(modelData)
+                // an emoji's picture (Twemoji's, or the custom emoji's) in
+                // place of its name, where it has one
+                Image {
+                    id: suggestionPicture
+                    visible: !!modelData.picture
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.iconSizeSmall
+                    height: width
+                    sourceSize.height: height
+                    fillMode: Image.PreserveAspectFit
+                    source: modelData.picture || ""
+                }
                 Label {
                     id: mentionName
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, parent.width / 2)
+                    opacity: suggestionPicture.visible ? 0 : 1
+                    width: suggestionPicture.visible ? suggestionPicture.width : Math.min(implicitWidth, parent.width / 2)
                     truncationMode: TruncationMode.Fade
                     color: highlighted ? Theme.highlightColor : Theme.primaryColor
                     text: modelData.name

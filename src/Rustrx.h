@@ -72,6 +72,9 @@ struct Account {
     // the server's master rule is on: it notifies of nothing (another
     // client's "notifications for this account" off; account_notifications)
     bool notificationsOff = false;
+    // the rest of account_notifications as it came (dm, group, room_mention,
+    // invites, calls, keywords); empty until the first one
+    QVariantMap notificationRules;
     bool restoreFailed = false;
     bool restoring = false;
     // no room list of this login yet
@@ -124,6 +127,9 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool deviceLogin READ deviceLogin NOTIFY stateChanged)
     Q_PROPERTY(bool qrRendezvous READ qrRendezvous NOTIFY stateChanged)
     Q_PROPERTY(bool notificationsOff READ notificationsOff NOTIFY stateChanged)
+    // the shown account's rules on its server (Settings > App >
+    // Notifications): account_notifications without "ev"; {} until known
+    Q_PROPERTY(QVariantMap accountNotifications READ accountNotifications NOTIFY stateChanged)
     Q_PROPERTY(QString userId READ userId NOTIFY stateChanged)
     Q_PROPERTY(QString homeserver READ homeserver NOTIFY stateChanged)
     Q_PROPERTY(QString logoutReason READ logoutReason NOTIFY stateChanged)
@@ -247,6 +253,7 @@ public:
     Q_INVOKABLE void setClassicSync(bool classic);
     bool qrRendezvous() const { return m_cur->qrRendezvous; }
     bool notificationsOff() const { return m_cur->notificationsOff; }
+    QVariantMap accountNotifications() const { return m_cur->notificationRules; }
     QString userId() const { return m_cur->userId; }
     QString homeserver() const { return m_cur->homeserver; }
     QString syncState() const { return m_cur->syncState; }
@@ -391,11 +398,14 @@ public:
     // goes to the shown account (qr_scanned) and true comes back
     Q_INVOKABLE bool readQr(QObject *grab);
     Q_INVOKABLE void probeServer(const QString &user, const QString &homeserver);
-    Q_INVOKABLE void openRoom(const QString &roomId);
+    // hideChanges: joins, leaves and room changes stay out of its timeline
+    // (Settings > App > Behaviour; the core's hidden_change)
+    Q_INVOKABLE void openRoom(const QString &roomId, bool hideChanges = false);
     Q_INVOKABLE void closeRoom();
     // emotes: the custom emoji the text uses, shortcode to mxc address
     // threadRoot: into that thread
-    // options: markdown (default true) and emote, as the slash commands set them
+    // options: markdown (default true) and emote, as the slash commands set them;
+    // mentions ({user_id, name}) and rooms ({room_id, name}) picked while typing
     Q_INVOKABLE void sendText(const QString &roomId, const QString &body, const QString &replyTo,
                               const QVariantMap &emotes = QVariantMap(), const QString &threadRoot = QString(),
                               const QVariantMap &options = QVariantMap());
@@ -452,6 +462,8 @@ public:
     // account}, from the lists the tabs show (the merged view's across all
     // accounts, as the cover counts them; 0.8 audit); empty if none
     Q_INVOKABLE QVariantMap firstUnread() const;
+    // every such room ({room_id, account}), for "Mark all as read"
+    Q_INVOKABLE QVariantList unreadRooms() const;
     // allTargets kept up to date while on (a picker page is open)
     Q_INVOKABLE void followAllTargets(bool on);
     // something shared from another app, into a room of any account: the
@@ -581,6 +593,8 @@ signals:
     void ignoredUsers(const QVariantList &users);
     // one person for their page (user_info)
     void userInfo(const QVariantMap &info);
+    // some members' names in a room, { user id: name } (member_names)
+    void memberNames(const QString &roomId, const QVariantMap &names);
     // a QR login's progress: state qr (width, modules), scanned, waiting
     // (user_code), syncing, done
     void qrLogin(const QVariantMap &progress);
@@ -592,7 +606,8 @@ signals:
     void reactRequested(const QString &roomId, const QString &eventId, const QString &key, int account);
     // a room's notifications went to none (read here or in another client)
     void roomRead(const QString &roomId, int account);
-    // an invitation not notified before (also one that came while closed)
+    // an invitation not notified before (also one that came while closed),
+    // unless the account's Invitations switch is off
     void invited(const QString &roomId, const QString &roomName, const QString &inviter, bool direct, bool known, int account);
     // an invitation that is no longer one (joined, declined, elsewhere)
     void inviteGone(const QString &roomId, int account);

@@ -252,6 +252,9 @@ ApplicationWindow {
     // an edit not yet saved when its room or thread was left: it comes back
     // on the next visit (this run only), by account, room and thread
     property var editDrafts: ({})
+    // the other servers whose room directories were searched (JoinPage),
+    // for this run of the app only: which servers one looks at stays off disk
+    property var directoryServers: []
     function editDraftKey(roomId, rootId) { return rustrx.accountKey + " " + roomId + " " + (rootId || "") }
 
     function route() {
@@ -659,9 +662,11 @@ ApplicationWindow {
             if (["recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
                  "export_keys", "import_keys", "event_source", "devices", "probe_server",
                  "join_by_id_or_alias", "knock", "room_preview", "search_rooms",
+                 // who reacted: the ids stand in for the names
+                 "member_names",
                  // choice boxes that go back and say why (ChoiceBox.revert)
                  "set_join_rule", "set_history_visibility", "set_notification_mode", "set_level",
-                 "set_user_level",
+                 "set_user_level", "set_default_notification_mode",
                  // the confirm view says it in place
                  "forward"].indexOf(cmd) >= 0) return
             // receipts go out while reading and are tried again in the core:
@@ -724,8 +729,9 @@ ApplicationWindow {
         //: Favs is the app's one name for favourite rooms (the tab's name)
         //% "Changing Favs"
         case "set_favourite": case "set_low_priority": return qsTrId("rustrx-la-act-fav")
+        case "set_notification_mode": case "set_default_notification_mode": case "set_push_rule": case "add_keyword":
         //% "Changing notifications"
-        case "set_notification_mode": return qsTrId("rustrx-la-act-notify")
+        case "remove_keyword": return qsTrId("rustrx-la-act-notify")
         //% "Voting"
         case "poll_vote": return qsTrId("rustrx-la-act-vote")
         //% "Searching"
@@ -755,6 +761,10 @@ ApplicationWindow {
         case "recovery_reset": case "identity_reset": return qsTrId("rustrx-la-act-recovery-reset")
         //% "Loading the devices"
         case "devices": return qsTrId("rustrx-la-act-devices")
+        //% "Renaming the device"
+        case "rename_device": return qsTrId("rustrx-la-act-rename-device")
+        //% "Marking as unread"
+        case "mark_unread": return qsTrId("rustrx-la-act-mark-unread")
         //% "Checking the server"
         case "probe_server": return qsTrId("rustrx-la-act-probe")
         //% "Reporting"

@@ -453,8 +453,9 @@ impl Core {
     }
 
     /// A timeline with this focus; `track` follows the read marker and the
-    /// receipts (a timeline made only to send into does not need them).
-    pub(crate) async fn build_timeline(&self, room: &Room, focus: TimelineFocus, track: bool) -> Result<Arc<Timeline>> {
+    /// receipts (a timeline made only to send into does not need them);
+    /// `hide_changes` leaves out what `hidden_change` names.
+    pub(crate) async fn build_timeline(&self, room: &Room, focus: TimelineFocus, track: bool, hide_changes: bool) -> Result<Arc<Timeline>> {
         let thread = match &focus {
             TimelineFocus::Thread { root_event_id } => Some(root_event_id.clone()),
             _ => None,
@@ -464,10 +465,16 @@ impl Core {
         if track {
             builder = builder.track_read_marker_and_receipts(TimelineReadReceiptTracking::MessageLikeEvents);
         }
+        // the SDK's own filter first (edits, reactions and the like are no rows)
+        if hide_changes {
+            builder = builder.event_filter(|ev, rules| {
+                matrix_sdk_ui::timeline::default_event_filter(ev, rules) && !hidden_change(ev)
+            });
+        }
         Ok(Arc::new(builder.build().await?))
     }
 
-    pub(crate) async fn open_room(&'static self, room_id: &str) -> Result<()> {
+    pub(crate) async fn open_room(&'static self, room_id: &str, hide_changes: bool) -> Result<()> {
         let t = std::time::Instant::now();
         let seq = {
             let mut st = self.state.lock().await;
@@ -496,7 +503,7 @@ impl Core {
             }
             // every message, thread replies too (marked by their thread_root);
             // the thread's page shows a thread alone, its root a summary
-            self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true).await
+            self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true, hide_changes).await
         };
         let (draft, timeline) = tokio::join!(draft, built);
         let timeline = timeline?;
@@ -616,10 +623,12 @@ impl Core {
         thread_root: Option<&str>,
         emote: bool,
         mentions: &[crate::protocol::MentionArg],
+        rooms: &[crate::protocol::RoomPillArg],
     ) -> Result<()> {
         let room = self.room(room_id).await?;
         let tl = self.timeline_target(&room, thread_root).await?;
-        let content = message_content(body, markdown, emote, emotes, mentions);
+        let rooms = self.room_pills(rooms).await;
+        let content = message_content(body, markdown, emote, emotes, mentions, &rooms);
         match reply_to {
             Some(reply) => {
                 let without: RoomMessageEventContentWithoutRelation = content.into();
@@ -764,9 +773,12 @@ impl Core {
     /// and custom emoji fell back to plain text): with the custom emoji
     /// and people the UI names, and those of the message as it was whose
     /// shortcode or name is still in the text.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn edit(&self, room_id: &str, event_id: Option<String>, txn_id: Option<String>, body: &str,
-                             emotes: Option<&HashMap<String, String>>, mentions: &[crate::protocol::MentionArg]) -> Result<()> {
+                             emotes: Option<&HashMap<String, String>>, mentions: &[crate::protocol::MentionArg],
+                             rooms: &[crate::protocol::RoomPillArg]) -> Result<()> {
         let room = self.room(room_id).await?;
+        let rooms = self.room_pills(rooms).await;
         let tl = self.timeline_holding(&room, event_id.as_deref()).await?;
         let id = Self::item_id(event_id, txn_id)?;
         let old_html = match &id {
@@ -779,7 +791,7 @@ impl Core {
             }),
             TimelineEventItemId::TransactionId(_) => None,
         };
-        let content: RoomMessageEventContentWithoutRelation = edit_content(body, old_html.as_deref(), emotes, mentions).into();
+        let content: RoomMessageEventContentWithoutRelation = edit_content(body, old_html.as_deref(), emotes, mentions, &rooms).into();
         tl.edit(&id, EditedContent::RoomMessage(content)).await?;
         Ok(())
     }
@@ -968,7 +980,7 @@ impl Core {
         let (_, mut updates) = queue.subscribe().await?;
         // a queue an earlier network error switched off would hold it back
         queue.set_enabled(true);
-        let handle = queue.send(message_content(body, true, false, None, &[]).into()).await?;
+        let handle = queue.send(message_content(body, true, false, None, &[], &[]).into()).await?;
         let outcome = tokio::time::timeout(NOTIFICATION_REPLY_WAIT, async {
             // the send handle does not say its transaction id: the first new
             // echo after the send is ours (nothing else sends here meanwhile)
@@ -1077,6 +1089,9 @@ impl Core {
                     room.send_multiple_receipts(receipts).await?
                 }
             }
+            // "Mark as unread" ends with any reading; the timeline sends
+            // no receipt it has sent before, and then clears nothing
+            let _ = room.set_unread_flag(false).await;
             return Ok(());
         }
         // the open room's timeline knows its newest item; any other room
@@ -1444,6 +1459,36 @@ const MEDIA_EXTENSIONS: [&str; 7] = ["png", "jpg", "gif", "webp", "mp4", "webm",
 /// The ones picture_extension gives.
 const PICTURE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
 
+/// "Hide joins, leaves and changes" (Settings > App > Behaviour): the
+/// membership rows (joins, leaves, invitations, requests to join, a
+/// member's new name or picture) and the room's name, picture and topic.
+/// Kicks and bans stay, so does a membership whose change is unknown (a
+/// redacted one, an error): who was put out is a moderator's act, and
+/// Element Web's switch of this kind leaves them shown too.
+pub(crate) fn hidden_change(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> bool {
+    use matrix_sdk::ruma::events::room::member::MembershipChange as M;
+    use matrix_sdk::ruma::events::{AnySyncStateEvent as S, AnySyncTimelineEvent, SyncStateEvent};
+    match ev {
+        AnySyncTimelineEvent::State(S::RoomMember(SyncStateEvent::Original(m))) => matches!(
+            m.membership_change(),
+            M::None
+                | M::Joined
+                | M::Left
+                | M::Invited
+                | M::InvitationAccepted
+                | M::InvitationRejected
+                | M::InvitationRevoked
+                | M::Knocked
+                | M::KnockAccepted
+                | M::KnockRetracted
+                | M::KnockDenied
+                | M::ProfileChanged { .. }
+        ),
+        AnySyncTimelineEvent::State(S::RoomName(_) | S::RoomAvatar(_) | S::RoomTopic(_)) => true,
+        _ => false,
+    }
+}
+
 /// The first page of a room opened: enough to reach the unread line
 /// (`unread` messages back, state rows and dates among them), within reason.
 fn first_page(unread: u64) -> u16 {
@@ -1534,10 +1579,38 @@ pub(crate) fn export_name(name: &str) -> Option<String> {
     Some(cleaned.to_owned())
 }
 
+/// A room picked while typing (#), as its link: the name written in the
+/// body and the matrix.to address it links to.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RoomPill {
+    pub(crate) link: String,
+    pub(crate) name: String,
+}
+
+impl Core {
+    /// The rooms the UI picked, as links; a room this account is not in,
+    /// or whose link cannot be made, stays plain text.
+    async fn room_pills(&self, rooms: &[crate::protocol::RoomPillArg]) -> Vec<RoomPill> {
+        let mut out = Vec::new();
+        for r in rooms {
+            let name = r.name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let Ok(room) = self.room(r.room_id.trim()).await else { continue };
+            match Self::permalink(&room).await {
+                Ok(link) => out.push(RoomPill { link, name: name.to_owned() }),
+                Err(e) => tracing::warn!(room = %room.room_id(), "room pill: no link: {e}"),
+            }
+        }
+        out
+    }
+}
+
 /// A message as the composer's text makes it: markdown or not, an emote
 /// (/me) or not, its custom emoji, pills and spoilers.
 fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&HashMap<String, String>>,
-                   mentions: &[crate::protocol::MentionArg]) -> RoomMessageEventContent {
+                   mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> RoomMessageEventContent {
     let mut content = match (emote, markdown) {
         (true, true) => RoomMessageEventContent::emote_markdown(body),
         (true, false) => RoomMessageEventContent::emote_plain(body),
@@ -1548,6 +1621,7 @@ fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&Hash
         packs::with_emotes(&mut content, emotes);
     }
     with_mentions(&mut content, body, mentions);
+    with_room_pills(&mut content, body, rooms);
     if markdown {
         with_spoilers(&mut content, body);
     }
@@ -1559,7 +1633,7 @@ fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&Hash
 /// shortcode or name the new text still has. The edit field picks no
 /// people, so without this every pill of the message was lost.
 fn edit_content(body: &str, old_html: Option<&str>, emotes: Option<&HashMap<String, String>>,
-                mentions: &[crate::protocol::MentionArg]) -> RoomMessageEventContent {
+                mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> RoomMessageEventContent {
     let mut all_emotes: HashMap<String, String> = old_html.map(emotes_in_html).unwrap_or_default();
     if let Some(given) = emotes {
         all_emotes.extend(given.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -1570,7 +1644,13 @@ fn edit_content(body: &str, old_html: Option<&str>, emotes: Option<&HashMap<Stri
             all_mentions.push(pill);
         }
     }
-    message_content(body, true, false, Some(&all_emotes), &all_mentions)
+    let mut all_rooms = rooms.to_vec();
+    for pill in old_html.map(room_pills_in_html).unwrap_or_default() {
+        if body.contains(&pill.name) && !all_rooms.iter().any(|r| r.name == pill.name) {
+            all_rooms.push(pill);
+        }
+    }
+    message_content(body, true, false, Some(&all_emotes), &all_mentions, &all_rooms)
 }
 
 /// An attribute's value in one HTML tag (double or single quotes).
@@ -1624,6 +1704,98 @@ fn pills_in_html(html: &str) -> Vec<crate::protocol::MentionArg> {
         }
     }
     out
+}
+
+/// The rooms a message's HTML links (`<a href="https://matrix.to/#/#room:server">`
+/// or `!id`, encoded or not), with their names; the links stay as they were.
+fn room_pills_in_html(html: &str) -> Vec<RoomPill> {
+    let mut out = Vec::new();
+    for part in html.split("<a ").skip(1) {
+        let Some(close) = part.find('>') else { continue };
+        let Some(href) = html_attr(&part[..close], "href") else { continue };
+        let Some(target) = href.strip_prefix("https://matrix.to/#/") else { continue };
+        let target = target.split('?').next().unwrap_or("").replace("%23", "#").replace("%21", "!")
+            .replace("%3A", ":").replace("%3a", ":");
+        let room = if target.starts_with('#') {
+            matrix_sdk::ruma::RoomAliasId::parse(target.as_str()).is_ok()
+        } else {
+            target.starts_with('!') && RoomId::parse(target.as_str()).is_ok()
+        };
+        if !room {
+            continue;
+        }
+        let Some(end) = part[close + 1..].find("</a>") else { continue };
+        let name = unescape_html(&part[close + 1..close + 1 + end]);
+        if !name.trim().is_empty() && !name.contains('<') {
+            out.push(RoomPill { link: unescape_html(href), name });
+        }
+    }
+    out
+}
+
+/// `needle` replaced once in an HTML's text: not inside a tag, nor in a
+/// link's text already (a room named "matrix" must not break the pill of
+/// someone on matrix.org).
+fn replace_once_in_text(html: &str, needle: &str, with: &str) -> Option<String> {
+    let mut at = 0;
+    let mut in_link = false;
+    while at < html.len() {
+        let rest = &html[at..];
+        if rest.starts_with('<') {
+            let end = rest.find('>').map(|e| at + e + 1).unwrap_or(html.len());
+            let tag = html[at..end].to_ascii_lowercase();
+            if tag.starts_with("<a ") || tag == "<a>" {
+                in_link = true;
+            } else if tag.starts_with("</a") {
+                in_link = false;
+            }
+            at = end;
+            continue;
+        }
+        let end = rest.find('<').map(|e| at + e).unwrap_or(html.len());
+        if !in_link {
+            if let Some(i) = html[at..end].find(needle) {
+                let i = at + i;
+                return Some(format!("{}{}{}", &html[..i], with, &html[i + needle.len()..]));
+            }
+        }
+        at = end;
+    }
+    None
+}
+
+/// The rooms picked while typing: the first place each one's name is
+/// written becomes a link to the room (a matrix.to link, as Element writes
+/// room pills). Nobody is mentioned by it; the plain body keeps the names.
+fn with_room_pills(content: &mut RoomMessageEventContent, body: &str, rooms: &[RoomPill]) {
+    use matrix_sdk::ruma::events::room::message::FormattedBody;
+    if rooms.is_empty() {
+        return;
+    }
+    let escape = crate::serialize::escape_html;
+    let link = |formatted: &mut Option<FormattedBody>| {
+        let mut html = formatted.as_ref().map(|f| f.body.clone()).unwrap_or_else(|| escape(body).replace('\n', "<br>"));
+        let mut linked = false;
+        for r in rooms {
+            let name = escape(r.name.trim());
+            if name.is_empty() || !r.link.starts_with("https://matrix.to/#/") {
+                continue;
+            }
+            let pill = format!("<a href=\"{}\">{}</a>", escape(&r.link), name);
+            if let Some(changed) = replace_once_in_text(&html, &name, &pill) {
+                html = changed;
+                linked = true;
+            }
+        }
+        if linked {
+            *formatted = Some(FormattedBody::html(html));
+        }
+    };
+    match &mut content.msgtype {
+        MessageType::Text(t) => link(&mut t.formatted),
+        MessageType::Emote(t) => link(&mut t.formatted),
+        _ => {}
+    }
 }
 
 /// The people picked while typing: the first place each one's name is
@@ -1770,6 +1942,54 @@ fn read_receipts(event_id: OwnedEventId, private: bool, marker: bool) -> Receipt
 mod tests {
     use super::*;
     use crate::protocol::MentionArg;
+
+    fn state_event(kind: &str, sender: &str, state_key: &str, content: serde_json::Value,
+                   prev: Option<serde_json::Value>) -> matrix_sdk::ruma::events::AnySyncTimelineEvent {
+        let mut ev = json!({
+            "type": kind, "event_id": "$e", "sender": sender, "state_key": state_key,
+            "origin_server_ts": 1, "content": content,
+        });
+        if let Some(p) = prev {
+            ev["unsigned"] = json!({ "prev_content": p });
+        }
+        serde_json::from_value(ev).expect("a state event")
+    }
+
+    /// "Hide joins, leaves and changes": joins, leaves, invitations, knocks,
+    /// profile changes and the room's name, picture and topic go; kicks,
+    /// bans, unbans, a call's membership, encryption and power levels stay.
+    /// Planted-bug: hide every m.room.member (a ban goes), or match the
+    /// room changes by `ends_with` (call.member would go with them).
+    #[test]
+    fn hiding_changes_keeps_kicks_bans_and_the_rest() {
+        let a = "@a:x";
+        let b = "@b:x";
+        let member = |m: &str| json!({ "membership": m });
+        let hidden = |ev| hidden_change(&ev);
+        assert!(hidden(state_event("m.room.member", a, a, member("join"), None)));
+        assert!(hidden(state_event("m.room.member", a, a, member("leave"), Some(member("join")))));
+        assert!(hidden(state_event("m.room.member", a, b, member("invite"), None)));
+        assert!(hidden(state_event("m.room.member", b, b, member("join"), Some(member("invite")))));
+        assert!(hidden(state_event("m.room.member", b, b, member("knock"), None)));
+        assert!(hidden(state_event("m.room.member", a, a,
+            json!({ "membership": "join", "displayname": "New" }),
+            Some(json!({ "membership": "join", "displayname": "Old" })))));
+        assert!(hidden(state_event("m.room.name", a, "", json!({ "name": "R" }), None)));
+        assert!(hidden(state_event("m.room.topic", a, "", json!({ "topic": "T" }), None)));
+        assert!(hidden(state_event("m.room.avatar", a, "", json!({ "url": "mxc://x/y" }), None)));
+
+        assert!(!hidden(state_event("m.room.member", a, b, member("leave"), Some(member("join")))), "a kick stays");
+        assert!(!hidden(state_event("m.room.member", a, b, member("ban"), Some(member("join")))), "a ban stays");
+        assert!(!hidden(state_event("m.room.member", a, b, member("leave"), Some(member("ban")))), "an unban stays");
+        assert!(!hidden(state_event("m.room.encryption", a, "", json!({ "algorithm": "m.megolm.v1.aes-sha2" }), None)));
+        assert!(!hidden(state_event("m.room.power_levels", a, "", json!({}), None)));
+        assert!(!hidden(state_event("org.matrix.msc3401.call.member", a, "_@a:x_D", json!({}), None)));
+        let text: matrix_sdk::ruma::events::AnySyncTimelineEvent = serde_json::from_value(json!({
+            "type": "m.room.message", "event_id": "$m", "sender": a, "origin_server_ts": 1,
+            "content": { "msgtype": "m.text", "body": "hi" },
+        })).unwrap();
+        assert!(!hidden_change(&text));
+    }
 
     /// Only JPEG, PNG, GIF and WebP by their bytes are drawn (audit UC2).
     /// Planted-bug: picture_extension passes sniff_extension on whole (an
@@ -2057,7 +2277,7 @@ mod tests {
                    vec![("@ann:a.org", "Ann"), ("@bob:b.org", "Bob & co")]);
 
         let given: HashMap<String, String> = [("cat".to_owned(), "mxc://a.org/c".to_owned())].into();
-        let c = edit_content("hi Ann :wave: :cat:", Some(old), Some(&given), &[]);
+        let c = edit_content("hi Ann :wave: :cat:", Some(old), Some(&given), &[], &[]);
         let h = html(&c);
         assert!(h.contains("<a href=\"https://matrix.to/#/@ann:a.org\">Ann</a>"), "{h}");
         assert!(h.contains("src=\"mxc://a.org/w\""), "{h}");
@@ -2067,9 +2287,57 @@ mod tests {
         assert!(m.user_ids.contains(&UserId::parse("@ann:a.org").unwrap()));
         assert!(!m.user_ids.contains(&UserId::parse("@bob:b.org").unwrap()), "Bob is no longer in the text");
         // a message without HTML of its own is edited as a new one
-        let plain = edit_content("plain ||x||", None, None, &[]);
+        let plain = edit_content("plain ||x||", None, None, &[], &[]);
         assert!(html(&plain).contains("data-mx-spoiler"));
         assert!(plain.mentions.is_none());
+    }
+
+    /// A room picked with # becomes a link to it where its name is first
+    /// written outside a link, mentions nobody, and an edit keeps it while
+    /// the name stays in the text. Planted-bugs: replace with `replacen` on
+    /// the whole HTML (the room "matrix" breaks Ann's pill on matrix.org);
+    /// set `content.mentions` in with_room_pills (a message with only a
+    /// room would mention); skip room_pills_in_html in edit_content (the
+    /// edit loses the link).
+    #[test]
+    fn a_room_pill_links_and_mentions_nobody() {
+        let pill = |link: &str, name: &str| RoomPill { link: link.to_owned(), name: name.to_owned() };
+        let body = "see #sfos:matrix.org and Lounge";
+        let c = message_content(body, true, false, None, &[],
+                                &[pill("https://matrix.to/#/%23sfos%3Amatrix.org", "#sfos:matrix.org"),
+                                  pill("https://matrix.to/#/!x?via=a.org&via=b.org", "Lounge")]);
+        let h = html(&c);
+        assert!(h.contains("<a href=\"https://matrix.to/#/%23sfos%3Amatrix.org\">#sfos:matrix.org</a>"), "{h}");
+        assert!(h.contains("<a href=\"https://matrix.to/#/!x?via=a.org&amp;via=b.org\">Lounge</a>"), "{h}");
+        assert!(c.mentions.is_none(), "a room is no mention");
+        if let MessageType::Text(t) = &c.msgtype {
+            assert_eq!(t.body, body, "the plain body keeps the names");
+        }
+
+        // a room named like a part of a person's pill: only the text is linked
+        let c = message_content("Ann on matrix", true, false, None,
+                                &[MentionArg { user_id: "@ann:matrix.org".into(), name: "Ann".into() }],
+                                &[pill("https://matrix.to/#/!m", "matrix")]);
+        let h = html(&c);
+        assert!(h.contains("<a href=\"https://matrix.to/#/@ann:matrix.org\">Ann</a>"), "{h}");
+        assert!(h.ends_with("on <a href=\"https://matrix.to/#/!m\">matrix</a>"), "{h}");
+        // a name not in the text, or a link that is not matrix.to, changes nothing
+        let c = message_content("hello", true, false, None, &[], &[pill("https://matrix.to/#/!m", "Lounge"),
+                                                                  pill("https://evil.example/x", "hello")]);
+        assert!(!html(&c).contains("<a "), "{}", html(&c));
+
+        // an edit keeps the room's link while the name is still written
+        let old = "see <a href=\"https://matrix.to/#/%23sfos%3Amatrix.org\">#sfos:matrix.org</a> and \
+                   <a href=\"https://matrix.to/#/!x?via=a.org&amp;via=b.org\">Lounge</a> \
+                   <a href=\"https://matrix.to/#/@ann:a.org\">Ann</a>";
+        let rooms = room_pills_in_html(old);
+        assert_eq!(rooms, vec![pill("https://matrix.to/#/%23sfos%3Amatrix.org", "#sfos:matrix.org"),
+                               pill("https://matrix.to/#/!x?via=a.org&via=b.org", "Lounge")]);
+        let c = edit_content("now #sfos:matrix.org only", Some(old), None, &[], &[]);
+        let h = html(&c);
+        assert!(h.contains(">#sfos:matrix.org</a>"), "{h}");
+        assert!(!h.contains("!x"), "{h}");
+        assert!(c.mentions.is_none(), "{:?}", c.mentions);
     }
 
     /// A receipt for a closed room is held back only when it would move

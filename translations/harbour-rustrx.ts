@@ -58,6 +58,10 @@
         <source>Select text</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-rename">
+        <source>Rename</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-me-remove">
         <source>Remove</source>
         <translation type="unfinished"></translation>
@@ -96,6 +100,10 @@
     </message>
     <message id="rustrx-me-mark-read">
         <source>Mark as read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-mark-unread">
+        <source>Mark as unread</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-leave">
@@ -161,6 +169,14 @@
     </message>
     <message id="rustrx-la-device-not-verified">
         <source>Not verified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-rename-device">
+        <source>Rename device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-ph-device-name">
+        <source>Device name</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-remove-device">
@@ -248,6 +264,14 @@
     </message>
     <message id="rustrx-he-favs">
         <source>Favs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-mark-all-read">
+        <source>Mark all as read</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-mark-all-read">
+        <source>Marking all as read</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-settings">
@@ -1367,6 +1391,25 @@
         <source>Name or address, like #room:server</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-directory-other">
+        <source>Other server</source>
+        <extracomment>opens a field for the name of a server whose public directory is searched</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-directory-server">
+        <source>Server, like example.org</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-join-directory">
+        <source>Directory</source>
+        <extracomment>the public room directory a name is searched in</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-directory-own-and-big">
+        <source>%1 and matrix.org</source>
+        <extracomment>%1 the own homeserver, like tchncs.de; matrix.org&apos;s directory is searched too</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-found-none">
         <source>Nothing found in the public directories. A private room needs its full address, like #room:server.</source>
         <translation type="unfinished"></translation>
@@ -1729,6 +1772,83 @@
     </message>
     <message id="rustrx-la-background-line-hint">
         <source>The line in the events view while Rustrx runs in the background. Without it, Rustrx runs unseen: open it from its icon, and switch background mode off to end it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rules-intro">
+        <source>Kept on your server for %1, so every app of this account follows them:</source>
+        <extracomment>%1 the shown account&apos;s Matrix ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-default-dm">
+        <source>Direct chats</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-default-group">
+        <source>Groups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-room-mention">
+        <source>@room mentions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-room-mention-hint">
+        <source>A message to everyone in a room notifies, also where only mentions do.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-invites">
+        <source>Invitations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-invites-hint">
+        <source>A notification when someone invites you to a room or a chat.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-calls">
+        <source>Calls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-calls-hint">
+        <source>When off, a call comes as a quiet notification without ringing, and your server tells your other apps nothing of it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-keywords">
+        <source>Keywords</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-keywords-hint">
+        <source>Words that notify you like a mention.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-keywords-intro">
+        <source>A message with one of these words notifies you like a mention, in every app of this account. Whole words, in upper or lower case alike.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-keyword-remove">
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-keyword-remove">
+        <source>Removing the keyword</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-keywords">
+        <source>No keywords yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-new-keyword">
+        <source>New keyword</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-new-keyword">
+        <source>Keyword</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-keyword-add">
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-keyword-hint">
+        <source>A long press on a keyword removes it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-highlight-favs">
@@ -3222,6 +3342,14 @@
         <source>Loading the devices</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-act-rename-device">
+        <source>Renaming the device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-mark-unread">
+        <source>Marking as unread</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-act-export-keys">
         <source>Saving the keys</source>
         <translation type="unfinished"></translation>
@@ -3310,6 +3438,14 @@
         <source>When off, a GIF plays once and stops.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-hide-changes">
+        <source>Hide joins, leaves and changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-changes-hint">
+        <source>Joins, leaves, invitations, new names and pictures of members, and changes of a room&apos;s name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-force-call-ui">
         <source>Force Call UI in front on incoming calls</source>
         <extracomment>settings switch; off: an incoming call rings as its notification only</extracomment>
@@ -3322,6 +3458,29 @@
     </message>
     <message id="rustrx-la-force-call-ui-hint">
         <source>When off, an incoming call shows only its notification. When on, the Call UI is forced in front of other running apps when a call comes in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-send-key">
+        <source>Send with a hardware keyboard</source>
+        <extracomment>settings choice: which key on a hardware keyboard sends a message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-send-key-hint">
+        <source>Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Up in an empty message field edits your last message.</source>
+        <extracomment>under the choice; Up is the arrow key</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-send-key-off">
+        <source>Off</source>
+        <extracomment>the send key choice: Enter starts a new line, as on the screen keyboard</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-send-key-enter">
+        <source>Enter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-send-key-ctrl">
+        <source>Ctrl+Enter</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-link-show-scan">
@@ -3648,6 +3807,101 @@
     <message id="rustrx-la-order-emoji">
         <source>Add custom emoji</source>
         <extracomment>order page: the entries that add a message&apos;s custom emoji to one&apos;s own</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-reactions">
+        <source>Reactions</source>
+        <extracomment>the page of who reacted to a message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-room-search">
+        <source>Search in this room</source>
+        <extracomment>room page line: opens the search in this room&apos;s loaded messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-create-poll">
+        <source>Create a poll</source>
+        <extracomment>room page line: opens the page that makes a new poll in this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-room-search">
+        <source>Search in this room</source>
+        <extracomment>header of the page that searches this room&apos;s messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-search-placeholder">
+        <source>Text, name or user ID</source>
+        <extracomment>room search field: what it finds (message text, a sender&apos;s name or user ID)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-search-stop">
+        <source>Stop</source>
+        <extracomment>room search: stops loading older messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-search-older">
+        <source>Search older messages</source>
+        <extracomment>room search: loads older messages of the room and searches them too</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-search-start">
+        <source>Searched back to the start of the room</source>
+        <extracomment>room search: all of the room&apos;s messages are loaded and searched</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-search-none">
+        <source>No messages found</source>
+        <extracomment>room search: nothing matches what was typed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-search-none-hint">
+        <source>Only the messages loaded so far are searched.</source>
+        <extracomment>room search, under No messages found</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-new-poll">
+        <source>New poll</source>
+        <extracomment>header of the page that makes a new poll</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-poll-question">
+        <source>Question</source>
+        <extracomment>new poll: the field for the poll&apos;s question</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-poll-answer">
+        <source>Answer %1</source>
+        <extracomment>%1 the answer&apos;s number in the poll</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-poll-add-answer">
+        <source>Add an answer</source>
+        <extracomment>new poll: one more answer field (up to 20)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-poll-multiple">
+        <source>Multiple choice</source>
+        <extracomment>new poll: people may choose several answers instead of one</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-poll-multiple-hint">
+        <source>Each person may choose several answers.</source>
+        <extracomment>new poll, under Multiple choice</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-poll-disclosed">
+        <source>Show the votes while it is open</source>
+        <extracomment>new poll: everyone sees the votes before the poll ends</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-poll-disclosed-hint">
+        <source>Off: the votes show once you end the poll.</source>
+        <extracomment>new poll, under Show the votes while it is open</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-end-poll">
+        <source>End poll</source>
+        <extracomment>a message&apos;s menu: ends one&apos;s own poll, no more votes count</extracomment>
         <translation type="unfinished"></translation>
     </message>
 </context>

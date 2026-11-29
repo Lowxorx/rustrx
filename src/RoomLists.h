@@ -59,6 +59,8 @@ public:
     const QHash<QString, QVariantMap> &roomsById() const { return m_roomsById; }
     QVariantMap roomInfo(const QString &roomId) const;
     QVariantMap firstUnread() const;
+    // every room firstUnread could give, in the same order
+    QVariantList unreadRooms() const;
     QVariantList knockRequests() const;
 
     QString currentTab() const { return m_currentTab; }

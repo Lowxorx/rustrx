@@ -54,6 +54,7 @@ HEADERS += src/Rustrx.h \
     src/VoiceRecorder.h \
     src/DebugLog.h \
     src/FrameStats.h \
+    src/ComposerKeys.h \
     src/KeyboardSlide.h \
     src/CallState.h \
     src/Voip.h \

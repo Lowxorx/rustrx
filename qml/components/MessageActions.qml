@@ -37,6 +37,10 @@ QtObject {
         case "edit":
             //% "Edit"
             return qsTrId("rustrx-me-edit")
+        case "endpoll":
+            //: a message's menu: ends one's own poll, no more votes count
+            //% "End poll"
+            return qsTrId("rustrx-me-end-poll")
         case "copy":
             //% "Copy text"
             return qsTrId("rustrx-me-copy")
@@ -133,6 +137,11 @@ QtObject {
         case "source":
             core.command({ cmd: "event_source", room_id: info.roomId, event_id: info.eventId })
             open(Qt.resolvedUrl("../pages/SourcePage.qml"), { eventId: info.eventId }, from)
+            break
+        // one's own poll: no more votes, an undisclosed one shows its votes
+        case "endpoll":
+            core.command({ cmd: "poll_end", room_id: info.roomId, event_id: info.eventId })
+            done(from)
             break
         // pinned above the chat (for those the room lets)
         case "pin":

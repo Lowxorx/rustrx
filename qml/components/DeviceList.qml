@@ -69,7 +69,8 @@ Column {
             width: devicesColumn.width
             // a third line for an unverified device
             contentHeight: Math.max(Theme.itemSizeMedium, info.height + 2 * Theme.paddingSmall)
-            menu: model.current ? null : removeMenu
+            // this phone can be renamed, not removed here
+            menu: deviceMenu
 
             // verified or not at a glance; a login without encryption keys
             // has nothing to verify and gets no icon. Not verified is a
@@ -124,9 +125,21 @@ Column {
             }
 
             Component {
-                id: removeMenu
+                id: deviceMenu
                 ContextMenu {
                     MenuItem {
+                        //% "Rename"
+                        text: qsTrId("rustrx-me-rename")
+                        onClicked: {
+                            var id = model.device_id
+                            var dialog = pageStack.push(renameDialog, { name: model.name || "" })
+                            dialog.accepted.connect(function () {
+                                rustrx.command({ cmd: "rename_device", device_id: id, name: dialog.name.trim() })
+                            })
+                        }
+                    }
+                    MenuItem {
+                        visible: !model.current
                         //% "Remove"
                         text: qsTrId("rustrx-me-remove")
                         onClicked: {
@@ -142,6 +155,33 @@ Column {
                             })
                         }
                     }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: renameDialog
+        Dialog {
+            id: renameDialogPage
+            property alias name: nameField.text
+            canAccept: nameField.text.trim().length > 0
+            Column {
+                width: parent.width
+                DialogHeader {
+                    //% "Rename device"
+                    title: qsTrId("rustrx-he-rename-device")
+                }
+                TextField {
+                    id: nameField
+                    width: parent.width
+                    //% "Device name"
+                    placeholderText: qsTrId("rustrx-ph-device-name")
+                    label: placeholderText
+                    focus: true
+                    EnterKey.enabled: renameDialogPage.canAccept
+                    EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                    EnterKey.onClicked: renameDialogPage.accept()
                 }
             }
         }

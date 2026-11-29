@@ -89,16 +89,17 @@ impl Core {
             Logout => self.logout().await,
 
             // --- the open room (timeline.rs, threads.rs, push.rs, packs.rs) ---
-            OpenRoom { room_id } => self.open_room(&room_id).await,
+            OpenRoom { room_id, hide_changes } => self.open_room(&room_id, hide_changes.unwrap_or(false)).await,
             CloseRoom => {
                 self.close_room().await;
                 Ok(())
             }
             PaginateBack { room_id, count } => self.paginate_back(&room_id, count).await,
             TimelineResync { room_id, thread_root } => self.timeline_resync(&room_id, given(&thread_root)).await,
-            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions } => {
+            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms } => {
                 self.send_text(&room_id, &body, given(&reply_to), markdown.unwrap_or(true), emotes.as_ref(),
-                               given(&thread_root), emote.unwrap_or(false), mentions.as_deref().unwrap_or(&[]))
+                               given(&thread_root), emote.unwrap_or(false), mentions.as_deref().unwrap_or(&[]),
+                               rooms.as_deref().unwrap_or(&[]))
                     .await
             }
             NotificationReply { room_id, body } => {
@@ -132,11 +133,16 @@ impl Core {
             }
             React { room_id, event_id, key } => self.react(&room_id, &event_id, &key).await,
             Redact { room_id, event_id, txn_id, reason } => self.redact(&room_id, event_id, txn_id, given(&reason)).await,
-            Edit { room_id, event_id, txn_id, body, emotes, mentions } => {
-                self.edit(&room_id, event_id, txn_id, &body, emotes.as_ref(), mentions.as_deref().unwrap_or(&[])).await
+            Edit { room_id, event_id, txn_id, body, emotes, mentions, rooms } => {
+                self.edit(&room_id, event_id, txn_id, &body, emotes.as_ref(), mentions.as_deref().unwrap_or(&[]),
+                          rooms.as_deref().unwrap_or(&[])).await
             }
             Forward { room_id, event_id, to_room } => self.forward(&room_id, &event_id, &to_room).await,
             PollVote { room_id, event_id, answers } => self.poll_vote(&room_id, &event_id, answers).await,
+            PollStart { room_id, question, answers, multiple, disclosed } => {
+                self.poll_start(&room_id, &question, &answers, multiple, disclosed).await
+            }
+            PollEnd { room_id, event_id } => self.poll_end(&room_id, &event_id).await,
             Report { room_id, event_id, reason } => self.report(&room_id, &event_id, given(&reason)).await,
             EventSource { room_id, event_id } => self.event_source(&room_id, &event_id).await,
             MarkRead { room_id, private, marker, event_id } => {
@@ -164,6 +170,11 @@ impl Core {
             GetNotificationMode { room_id } => self.notification_mode(&room_id).await,
             SetNotificationMode { room_id, mode } => self.set_notification_mode(&room_id, &mode).await,
             SetAccountNotifications { enabled } => self.set_account_notifications(enabled).await,
+            MarkUnread { room_id } => self.mark_unread(&room_id).await,
+            SetDefaultNotificationMode { kind, mode } => self.set_default_notification_mode(&kind, &mode).await,
+            SetPushRule { rule, enabled } => self.set_push_rule(&rule, enabled).await,
+            AddKeyword { keyword } => self.add_keyword(&keyword).await,
+            RemoveKeyword { keyword } => self.remove_keyword(&keyword).await,
             SetFavourite { room_id, value } => self.set_favourite(&room_id, value.unwrap_or(true)).await,
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
             GetRoomRing { room_id } => self.room_ring(&room_id).await,
@@ -229,12 +240,14 @@ impl Core {
             // --- account and devices (account.rs, sync.rs) ---
             Devices => self.devices().await,
             DeleteDevice { device_id, password } => self.delete_device(device_id, password).await,
+            RenameDevice { device_id, name } => self.rename_device(&device_id, &name).await,
             Profile => self.profile().await,
             SetDisplayName { name } => self.set_display_name(&name).await,
             IgnoreUser { user_id } => self.ignore_user(&user_id).await,
             UnignoreUser { user_id } => self.unignore_user(&user_id).await,
             IgnoredUsers => self.ignored_users().await,
             UserInfo { user_id, room_id } => self.user_info(&user_id, given(&room_id)).await,
+            MemberNames { room_id, user_ids } => self.member_names(&room_id, &user_ids).await,
             Kick { room_id, user_id, reason } => self.moderate("kick", &room_id, &user_id, given(&reason)).await,
             Ban { room_id, user_id, reason } => self.moderate("ban", &room_id, &user_id, given(&reason)).await,
             Unban { room_id, user_id, reason } => self.moderate("unban", &room_id, &user_id, given(&reason)).await,

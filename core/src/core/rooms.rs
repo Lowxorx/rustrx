@@ -55,8 +55,17 @@ impl Core {
         };
         let dm = name(settings.get_default_room_notification_mode(IsEncrypted::Yes, IsOneToOne::Yes).await);
         let group = name(settings.get_default_room_notification_mode(IsEncrypted::Yes, IsOneToOne::No).await);
-        tracing::info!(enabled = !muted, dm, group, "push rules of the account");
-        self.emit(json!({"ev": "account_notifications", "enabled": !muted, "dm": dm, "group": group}));
+        // each switch's rule, null where the server has none of that name
+        let mut rules = serde_json::Map::new();
+        for name in PUSH_RULE_SWITCHES {
+            let (kind, id) = push_rule_of(name).expect("a known switch");
+            rules.insert((*name).to_owned(), settings.is_push_rule_enabled(kind, id).await.ok().into());
+        }
+        let keywords: Vec<String> = settings.enabled_keywords().await.into_iter().collect();
+        tracing::info!(enabled = !muted, dm, group, ?rules, keywords = keywords.len(), "push rules of the account");
+        let mut ev = json!({"ev": "account_notifications", "enabled": !muted, "dm": dm, "group": group, "keywords": keywords});
+        ev.as_object_mut().expect("an object").extend(rules);
+        self.emit(ev);
     }
 
     pub(crate) async fn set_account_notifications(&self, enabled: bool) -> Result<()> {
@@ -66,6 +75,60 @@ impl Core {
         settings
             .set_push_rule_enabled(RuleKind::Override, PredefinedOverrideRuleId::Master.as_str(), !enabled)
             .await?;
+        self.report_account_notifications(&settings).await;
+        Ok(())
+    }
+
+    /// The account's default for direct chats ("dm") or groups ("group"),
+    /// for encrypted and unencrypted rooms alike (the SDK keeps a rule for
+    /// each, and reads the encrypted one back).
+    pub(crate) async fn set_default_notification_mode(&self, kind: &str, mode: &str) -> Result<()> {
+        use matrix_sdk::notification_settings::{IsEncrypted, IsOneToOne};
+        let one_to_one = match kind {
+            "dm" => IsOneToOne::Yes,
+            "group" => IsOneToOne::No,
+            _ => bail!("no such kind of room: {kind}"),
+        };
+        let client = self.client().await?;
+        let settings = client.notification_settings().await;
+        for encrypted in [IsEncrypted::Yes, IsEncrypted::No] {
+            let mode = match mode {
+                "all" => RoomNotificationMode::AllMessages,
+                "mentions" => RoomNotificationMode::MentionsAndKeywordsOnly,
+                _ => bail!("no such default: {mode}"),
+            };
+            settings.set_default_room_notification_mode(encrypted, one_to_one, mode).await?;
+        }
+        self.report_account_notifications(&settings).await;
+        Ok(())
+    }
+
+    /// One of the server's rules behind a switch (PUSH_RULE_SWITCHES).
+    pub(crate) async fn set_push_rule(&self, rule: &str, enabled: bool) -> Result<()> {
+        let (kind, id) = push_rule_of(rule).with_context(|| format!("no such rule: {rule}"))?;
+        let client = self.client().await?;
+        let settings = client.notification_settings().await;
+        settings.set_push_rule_enabled(kind, id, enabled).await?;
+        tracing::info!(rule, enabled, "push rule set");
+        self.report_account_notifications(&settings).await;
+        Ok(())
+    }
+
+    /// A keyword as a content rule on the server: a message with it
+    /// notifies and counts as a mention, in every app of the account.
+    pub(crate) async fn add_keyword(&self, keyword: &str) -> Result<()> {
+        let keyword = keyword_of(keyword).context("an empty keyword")?;
+        let client = self.client().await?;
+        let settings = client.notification_settings().await;
+        settings.add_keyword(keyword).await?;
+        self.report_account_notifications(&settings).await;
+        Ok(())
+    }
+
+    pub(crate) async fn remove_keyword(&self, keyword: &str) -> Result<()> {
+        let client = self.client().await?;
+        let settings = client.notification_settings().await;
+        settings.remove_keyword(keyword).await?;
         self.report_account_notifications(&settings).await;
         Ok(())
     }
@@ -88,6 +151,14 @@ impl Core {
     pub(crate) async fn set_favourite(&self, room_id: &str, value: bool) -> Result<()> {
         let room = self.room(room_id).await?;
         room.set_is_favourite(value, None).await?;
+        Ok(())
+    }
+
+    /// The room stays unread until it is read again: a receipt (the SDK
+    /// clears the flag with it) or mark_read.
+    pub(crate) async fn mark_unread(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        room.set_unread_flag(true).await?;
         Ok(())
     }
 
@@ -346,7 +417,9 @@ impl Core {
         let mut req = get_public_rooms_filtered::v3::Request::new();
         req.limit = Some(SEARCH_ROOMS_LIMIT.into());
         req.filter.generic_search_term = Some(term.to_owned());
-        req.server = server.and_then(|s| OwnedServerName::try_from(s.trim()).ok());
+        // a name that is no server name is refused: searched on the own
+        // server instead, its rooms would go out labelled with the typed one
+        req.server = directory_server(server)?;
         // spaces too: the directory leaves them out unless asked
         req.filter.room_types = vec![RoomTypeFilter::Default, RoomTypeFilter::Space];
         let rooms: Vec<Value> = client
@@ -381,6 +454,21 @@ impl Core {
     pub(crate) async fn refresh_rooms(&self) -> Result<()> {
         self.client().await?;
         self.rooms_resync();
+        Ok(())
+    }
+
+    /// The names some members have in a room, as its timeline names them
+    /// (`member_name`: the display name, else the id's localpart), for the
+    /// list of who reacted: "member_names". At most MEMBER_NAMES_MAX ids
+    /// per ask; an id that does not parse is left out.
+    pub(crate) async fn member_names(&self, room_id: &str, user_ids: &[String]) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let mut names = serde_json::Map::new();
+        for id in user_ids.iter().take(MEMBER_NAMES_MAX) {
+            let Ok(user) = UserId::parse(id.as_str()) else { continue };
+            names.insert(user.to_string(), json!(crate::serialize::member_name(&room, &user).await));
+        }
+        self.emit(json!({"ev": "member_names", "room_id": room.room_id().as_str(), "names": names}));
         Ok(())
     }
 
@@ -461,5 +549,79 @@ impl Core {
             other => bail!("no such action {other}"),
         }
         self.user_info(user_id, Some(room_id)).await
+    }
+}
+
+/// The server whose directory is searched: None for the own one (no name,
+/// or a blank one), an error for a name that is not a server name.
+fn directory_server(server: Option<&str>) -> Result<Option<OwnedServerName>> {
+    match server.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(s) => OwnedServerName::try_from(s).map(Some).map_err(|_| anyhow!("not a server name: {s}")),
+    }
+}
+
+#[cfg(test)]
+mod directory_tests {
+    use super::directory_server;
+
+    /// Planted-bug: `.ok()` on the parse (an invalid name searched the own
+    /// server, and its rooms were labelled with the typed name).
+    #[test]
+    fn only_server_names_choose_a_directory() {
+        assert_eq!(directory_server(None).unwrap(), None);
+        assert_eq!(directory_server(Some("  ")).unwrap(), None);
+        assert_eq!(directory_server(Some(" matrix.org ")).unwrap().unwrap().as_str(), "matrix.org");
+        assert_eq!(directory_server(Some("tchncs.de:8448")).unwrap().unwrap().as_str(), "tchncs.de:8448");
+        assert!(directory_server(Some("not a server")).is_err());
+        assert!(directory_server(Some("https://matrix.org")).is_err());
+    }
+}
+
+/// The switches of Settings > App > Notifications, by their wire names.
+pub(crate) const PUSH_RULE_SWITCHES: &[&str] = &["room_mention", "invites", "calls"];
+
+/// A switch's rule: @room (the SDK reads and sets the old
+/// .m.rule.roomnotif with it), an invitation to us, a classic call's invite.
+pub(crate) fn push_rule_of(name: &str) -> Option<(matrix_sdk::ruma::push::RuleKind, &'static str)> {
+    use matrix_sdk::ruma::push::{PredefinedOverrideRuleId as O, PredefinedUnderrideRuleId as U, RuleKind};
+    match name {
+        "room_mention" => Some((RuleKind::Override, O::IsRoomMention.as_str())),
+        "invites" => Some((RuleKind::Override, O::InviteForMe.as_str())),
+        "calls" => Some((RuleKind::Underride, U::Call.as_str())),
+        _ => None,
+    }
+}
+
+/// A keyword as typed, without the spaces around it; none when empty.
+pub(crate) fn keyword_of(typed: &str) -> Option<String> {
+    let k = typed.trim();
+    (!k.is_empty()).then(|| k.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each switch is the rule other clients show under the same name.
+    /// Planted-bug: "calls" as an override rule, or "invites" as the
+    /// member-event rule (.m.rule.member_event) that mutes joins.
+    #[test]
+    fn switches_are_the_spec_rules() {
+        use matrix_sdk::ruma::push::RuleKind;
+        assert_eq!(push_rule_of("room_mention"), Some((RuleKind::Override, ".m.rule.is_room_mention")));
+        assert_eq!(push_rule_of("invites"), Some((RuleKind::Override, ".m.rule.invite_for_me")));
+        assert_eq!(push_rule_of("calls"), Some((RuleKind::Underride, ".m.rule.call")));
+        assert_eq!(push_rule_of("master"), None);
+        assert!(PUSH_RULE_SWITCHES.iter().all(|s| push_rule_of(s).is_some()));
+    }
+
+    /// Planted-bug: a keyword of spaces becomes a rule matching nothing
+    /// (or everything, as a glob of whitespace).
+    #[test]
+    fn keywords_are_trimmed_and_never_empty() {
+        assert_eq!(keyword_of("  Rustrx "), Some("Rustrx".to_owned()));
+        assert_eq!(keyword_of(" \t "), None);
+        assert_eq!(keyword_of(""), None);
     }
 }

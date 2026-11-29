@@ -709,6 +709,15 @@ Page {
                         text: qsTrId("rustrx-me-new-space")
                         onClicked: pageStack.push(Qt.resolvedUrl("CreateRoomPage.qml"), { space: true })
                     }
+                    // every chat of the shown lists (all accounts in the merged
+                    // view), whatever the tab and the search; not the Spaces tab
+                    MenuItem {
+                        visible: !isSpaces && rustrx.unreadChats > 0
+                        //% "Mark all as read"
+                        text: qsTrId("rustrx-me-mark-all-read")
+                        //% "Marking all as read"
+                        onClicked: markAllRemorse.execute(qsTrId("rustrx-re-mark-all-read"), page.markAllRead)
+                    }
                     MenuItem {
                         //% "Settings"
                         text: qsTrId("rustrx-me-settings")
@@ -833,6 +842,14 @@ Page {
             }
         }
     }
+
+    // "Mark all as read": each room as its own "Mark as read" does it
+    function markAllRead() {
+        var rooms = rustrx.unreadRooms()
+        for (var i = 0; i < rooms.length; i++)
+            app.markRead(rooms[i].room_id, undefined, undefined, rooms[i].account)
+    }
+    RemorsePopup { id: markAllRemorse }
 
     // after the TabView: children go in the order they were made, and the
     // TabView must go before its model (else it reaches into a dead context

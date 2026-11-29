@@ -581,7 +581,9 @@ Page {
                     onClicked: pageStack.push(Qt.resolvedUrl("UpgradeRoomPage.qml"), { roomId: roomId, settings: page.settings })
                 }
             }
-            // leaving, here at the end instead of in the pulley (dodoradio)
+            // leaving, here at the end instead of in the pulley (dodoradio),
+            // under the header for what cannot be undone (the author)
+            SectionHeader { text: qsTrId("rustrx-se-danger-zone") }
             PageButton {
                 visible: page.isSpace
                 //% "Leave the space and its rooms"

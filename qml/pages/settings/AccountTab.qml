@@ -466,7 +466,10 @@ SilicaFlickable {
         // a button, not a pulley (a pulley here was pulled by mistake, the
         // author's find), and last: right under the user ID it sat one tap
         // from deleting the store (0.8 audit)
-        Item { width: 1; height: Theme.paddingLarge * 2 }
+        // what cannot be undone, under its own header (the author)
+        //: section header above actions that cannot be undone (log out, leave a room)
+        //% "Danger Zone"
+        SectionHeader { text: qsTrId("rustrx-se-danger-zone") }
         PageButton {
             //% "Log out now"
             text: qsTrId("rustrx-bt-log-out-now")

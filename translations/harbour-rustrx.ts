@@ -3315,6 +3315,11 @@
         <extracomment>settings switch; off: an incoming call rings as its notification only</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-se-danger-zone">
+        <source>Danger Zone</source>
+        <extracomment>section header above actions that cannot be undone (log out, leave a room)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-force-call-ui-hint">
         <source>When off, an incoming call shows only its notification. When on, the Call UI is forced in front of other running apps when a call comes in.</source>
         <translation type="unfinished"></translation>

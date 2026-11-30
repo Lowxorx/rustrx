@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "TimelineModel.h"
+#include "Blurhash.h"
 #include "Perf.h"
 #include "Twemoji.h"
 
@@ -209,7 +210,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
                             "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
-                            "sender_ambiguous" };
+                            "sender_ambiguous", "blurhash", "blur_url" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));
@@ -223,6 +224,7 @@ TimelineModel::TimelineModel(QObject *parent)
     m_emotesRole = m_roleOf.value(QStringLiteral("emotes"));
     m_mediaRole = m_roleOf.value(QStringLiteral("media_path"));
     m_thumbRole = m_roleOf.value(QStringLiteral("thumb_path"));
+    m_blurRole = m_roleOf.value(QStringLiteral("blur_url"));
     m_bodyHtmlRole = m_roleOf.value(QStringLiteral("body_html"));
     m_captionHtmlRole = m_roleOf.value(QStringLiteral("caption_html"));
     m_threadHtmlRole = m_roleOf.value(QStringLiteral("thread_html"));
@@ -256,6 +258,9 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return cachedCaption(item);
     if (role == m_threadHtmlRole)
         return cachedThread(item);
+    // the blur while the picture loads, checked here (Blurhash.h)
+    if (role == m_blurRole)
+        return Blurhash::url(item.value(QStringLiteral("blurhash")).toString());
     return item.value(m_keys.value(role));
 }
 
@@ -393,6 +398,8 @@ QVector<int> TimelineModel::changedRoles(const QVariantMap &from, const QVariant
             add(m_captionHtmlRole);
         if (key == QLatin1String("thread"))
             add(m_threadHtmlRole);
+        if (key == QLatin1String("blurhash"))
+            add(m_blurRole);
         // the media are looked up by the event's id
         if (key == QLatin1String("event_id")) {
             add(m_mediaRole);
@@ -419,6 +426,8 @@ QVariantMap TimelineModel::withMedia(QVariantMap item) const
         item.insert("reactions", cachedReactions(item));
     if (item.contains("reply_to"))
         item.insert("reply_to", cachedReply(item));
+    if (item.contains("blurhash"))
+        item.insert("blur_url", Blurhash::url(item.value("blurhash").toString()));
     return item;
 }
 

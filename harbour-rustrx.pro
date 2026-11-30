@@ -72,6 +72,8 @@ HEADERS += src/Rustrx.h \
     src/Perf.h \
     src/RoundAvatar.h \
     src/AvatarProvider.h \
+    src/Blurhash.h \
+    src/BlurProvider.h \
     src/ShareCopy.h \
     src/PrivateSettings.h \
     src/DconfOld.h \

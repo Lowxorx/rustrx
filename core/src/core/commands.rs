@@ -126,9 +126,10 @@ impl Core {
             PushRemove { endpoint } => self.push_remove(&endpoint).await,
             PushCheck { endpoint } => self.push_check(&endpoint).await,
             PushHandle { room_id, event_id } => self.push_handle(&room_id, &event_id).await,
-            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, voice, duration_ms, thread_root } => {
+            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root } => {
                 let voice = voice.unwrap_or(false);
-                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, voice, duration_ms, given(&thread_root))
+                let blurhash = blurhash.filter(|b| crate::serialize::blurhash_ok(b));
+                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root))
                     .await
             }
             React { room_id, event_id, key } => self.react(&room_id, &event_id, &key).await,

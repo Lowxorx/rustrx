@@ -659,6 +659,7 @@ impl Core {
         thumb_path: Option<String>,
         thumb_w: Option<u64>,
         thumb_h: Option<u64>,
+        blurhash: Option<String>,
         voice: bool,
         duration_ms: Option<u64>,
         thread_root: Option<&str>,
@@ -691,6 +692,7 @@ impl Core {
                 height: dim(h),
                 duration: duration_ms.map(Duration::from_millis),
                 size,
+                blurhash,
                 ..Default::default()
             }));
         } else if let (Some(w), Some(h)) = (dim(w), dim(h)) {
@@ -698,6 +700,7 @@ impl Core {
                 width: Some(w),
                 height: Some(h),
                 size,
+                blurhash,
                 ..Default::default()
             }));
         }
@@ -882,7 +885,9 @@ impl Core {
                 c.filename(),
                 c.info.as_ref().and_then(|i| i.mimetype.clone()),
                 c.info.as_ref().map(|i| AttachmentInfo::Image(BaseImageInfo {
-                    width: i.width, height: i.height, size: i.size, ..Default::default()
+                    width: i.width, height: i.height, size: i.size,
+                    blurhash: i.blurhash.clone().filter(|b| crate::serialize::blurhash_ok(b)),
+                    ..Default::default()
                 })),
                 c.info.as_ref().and_then(|i| i.thumbnail_source.clone().zip(i.thumbnail_info.clone())),
                 c.caption(),
@@ -893,7 +898,9 @@ impl Core {
                 c.filename(),
                 c.info.as_ref().and_then(|i| i.mimetype.clone()),
                 c.info.as_ref().map(|i| AttachmentInfo::Video(BaseVideoInfo {
-                    width: i.width, height: i.height, size: i.size, duration: i.duration, ..Default::default()
+                    width: i.width, height: i.height, size: i.size, duration: i.duration,
+                    blurhash: i.blurhash.clone().filter(|b| crate::serialize::blurhash_ok(b)),
+                    ..Default::default()
                 })),
                 c.info.as_ref().and_then(|i| i.thumbnail_source.clone().zip(i.thumbnail_info.clone())),
                 c.caption(),

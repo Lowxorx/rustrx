@@ -483,6 +483,42 @@ fn put(o: &mut Map<String, Value>, k: &str, v: impl Into<Value>) {
     o.insert(k.to_string(), v.into());
 }
 
+/// Base 83, as blurha.sh writes it.
+const BLURHASH_DIGITS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+
+/// Whether a blurhash from an event (or for one) is one: 6 to 166 base 83
+/// characters, as many as its first one announces (4 + 2 per component,
+/// 1 to 9 components each way). The UI checks the colours too
+/// (src/Blurhash.h); this keeps anything longer from reaching it.
+pub(crate) fn blurhash_ok(b: &str) -> bool {
+    if !(6..=166).contains(&b.len()) || !b.bytes().all(|c| BLURHASH_DIGITS.as_bytes().contains(&c)) {
+        return false;
+    }
+    let flag = BLURHASH_DIGITS.find(b.as_bytes()[0] as char).unwrap_or(0);
+    // 9 x 9 at most ('|'); the last two characters would say 10 down
+    let (nx, ny) = (flag % 9 + 1, flag / 9 + 1);
+    flag <= 80 && b.len() == 4 + 2 * nx * ny
+}
+
+/// The newer blurhash of MSC2448, `blurhash` without a prefix, which the
+/// SDK does not read: from the event as it came (its latest edit's new
+/// content first). Only the one field is read; everything else is skipped.
+pub(crate) fn raw_blurhash(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Info {
+        blurhash: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Content {
+        info: Option<Info>,
+        #[serde(rename = "m.new_content")]
+        new_content: Option<Box<Content>>,
+    }
+    let c = raw.get_field::<Content>("content").ok().flatten()?;
+    let from = |c: &Content| c.info.as_ref().and_then(|i| i.blurhash.clone());
+    c.new_content.as_deref().and_then(from).or_else(|| from(&c)).filter(|b| blurhash_ok(b))
+}
+
 fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Message) {
     put(o, "body", msg.body());
     put(o, "edited", msg.is_edited());
@@ -512,6 +548,9 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
                 put(o, "w", i.width.map(u64::from));
                 put(o, "h", i.height.map(u64::from));
                 put(o, "has_thumb", i.thumbnail_source.is_some());
+                if let Some(b) = i.blurhash.as_deref().filter(|b| blurhash_ok(b)) {
+                    put(o, "blurhash", b);
+                }
             }
         }
         MessageType::File(c) => {
@@ -543,6 +582,9 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
                 put(o, "size", i.size.map(u64::from));
                 put(o, "duration", i.duration.map(|d| d.as_millis() as u64));
                 put(o, "has_thumb", i.thumbnail_source.is_some());
+                if let Some(b) = i.blurhash.as_deref().filter(|b| blurhash_ok(b)) {
+                    put(o, "blurhash", b);
+                }
             }
         }
         MessageType::Location(l) => {
@@ -771,6 +813,12 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 },
             );
             content_json(&mut o, e.content(), own);
+            // a picture's or video's blurhash under the newer name
+            if !o.contains_key("blurhash") && matches!(o.get("type").and_then(Value::as_str), Some("image" | "video")) {
+                if let Some(b) = e.latest_json().and_then(raw_blurhash) {
+                    put(&mut o, "blurhash", b);
+                }
+            }
             // a call membership (Element Call's): who joined or left the call,
             // from the event itself (the timeline knows it only as some state)
             if let TimelineItemContent::OtherState(st) = e.content() {
@@ -947,6 +995,80 @@ mod tests {
     use super::*;
     use crate::consts::PREVIEW_CHARS;
     use matrix_sdk::ruma::user_id;
+
+    fn raw_event(content: Value) -> matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent> {
+        let ev = json!({"type": "m.room.message", "event_id": "$e", "sender": "@a:b", "origin_server_ts": 1,
+                        "content": content});
+        matrix_sdk::ruma::serde::Raw::from_json_string(ev.to_string()).unwrap()
+    }
+
+    /// A blurhash comes from the sender: only a well-formed one, as long
+    /// as its first character says, of base 83 characters, passes; one of
+    /// 10 KB or with a character outside the alphabet does not.
+    /// Planted-bugs: drop the length check against the components (a hash
+    /// cut short, and the 10 KB one, pass); drop `flag <= 80` (10 down passes).
+    #[test]
+    fn blurhash_is_bounded() {
+        assert!(blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdnj"));
+        assert!(blurhash_ok("000000"));
+        assert!(!blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdn"));
+        assert!(!blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdnjj"));
+        assert!(!blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdn/"));
+        assert!(!blurhash_ok("LEHV6nWB2yk8pyo0adR*.7kCMdn\u{e9}"));
+        assert!(!blurhash_ok(""));
+        assert!(!blurhash_ok("0000"));
+        let nine = format!("|{}", "0".repeat(165));
+        assert!(blurhash_ok(&nine));
+        assert!(!blurhash_ok(&format!("{nine}00")));
+        // '}' and '~' say 10 down: 1 x 10 is 24 long, 2 x 10 is 44
+        assert!(!blurhash_ok(&format!("}}{}", "0".repeat(22))));
+        assert!(!blurhash_ok(&format!("~{}", "0".repeat(43))));
+        let huge = format!("~{}", "0".repeat(10 * 1024));
+        assert!(!blurhash_ok(&huge));
+        // whatever the lengths and characters, it never panics
+        let mut seed = 7u32;
+        for len in 0..400 {
+            let t: String = (0..len)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    char::from_u32((seed >> 16) % 0x250).unwrap_or('x')
+                })
+                .collect();
+            let _ = blurhash_ok(&t);
+        }
+    }
+
+    /// The newer name of MSC2448 is read from the event itself, an edit's
+    /// new content first; the SDK reads the unstable one.
+    /// Planted-bug: read only the original content (the edit's hash is lost).
+    #[test]
+    fn blurhash_under_both_names() {
+        let hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+        let plain = raw_event(json!({"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/b",
+                                     "info": {"blurhash": hash, "w": 4, "h": 3}}));
+        assert_eq!(raw_blurhash(&plain).as_deref(), Some(hash));
+        let edited = raw_event(json!({"msgtype": "m.image", "body": "* a.jpg", "url": "mxc://a/b",
+                                      "info": {"blurhash": "000000"},
+                                      "m.new_content": {"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/c",
+                                                        "info": {"blurhash": hash}}}));
+        assert_eq!(raw_blurhash(&edited).as_deref(), Some(hash));
+        let long = raw_event(json!({"msgtype": "m.image", "body": "a", "url": "mxc://a/b",
+                                    "info": {"blurhash": "~".repeat(10 * 1024)}}));
+        assert_eq!(raw_blurhash(&long), None);
+        let none = raw_event(json!({"msgtype": "m.image", "body": "a", "url": "mxc://a/b", "info": {"w": 1}}));
+        assert_eq!(raw_blurhash(&none), None);
+        let odd = raw_event(json!({"msgtype": "m.image", "body": "a", "url": "mxc://a/b", "info": {"blurhash": 5}}));
+        assert_eq!(raw_blurhash(&odd), None);
+        // the unstable name, as the SDK reads it (its unstable-msc2448)
+        let typed: matrix_sdk::ruma::events::room::message::RoomMessageEventContent = serde_json::from_value(
+            json!({"msgtype": "m.image", "body": "a", "url": "mxc://a/b", "info": {"xyz.amorgan.blurhash": hash}}),
+        )
+        .unwrap();
+        match typed.msgtype {
+            MessageType::Image(c) => assert_eq!(c.info.unwrap().blurhash.as_deref(), Some(hash)),
+            _ => panic!("not a picture"),
+        }
+    }
 
     fn ids(sorted: Value) -> Vec<String> {
         sorted.as_array().unwrap().iter().map(|r| r["room_id"].as_str().unwrap_or("?").to_owned()).collect()

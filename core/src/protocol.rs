@@ -122,6 +122,9 @@ pub(crate) enum Command {
         thumb_path: Option<String>,
         thumb_w: Option<u64>,
         thumb_h: Option<u64>,
+        /// a picture's or video's blurhash (MSC2448), made from the
+        /// thumbnail; one that is no valid hash is left out
+        blurhash: Option<String>,
         voice: Option<bool>,
         duration_ms: Option<u64>,
         thread_root: Option<String>,

@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Media.h"
+#include "Blurhash.h"
 #include "Exif.h"
 #include "Keys.h"
 #include "Mp4.h"
@@ -306,6 +307,8 @@ void Media::sendFile(const QString &roomId, const QString &path, const QString &
                 cmd.insert("thumb_w", thumb.width());
                 cmd.insert("thumb_h", thumb.height());
             }
+            // the blur other clients show while it loads, from the thumbnail
+            cmd.insert("blurhash", QString::fromLatin1(Blurhash::encodeFor(thumb)));
         }
     }
     // the type from the content too: a shared file's name may have no
@@ -517,6 +520,7 @@ void Media::prepareVideo(Outgoing &item, const QString &stem, const QString &fra
                 o.cmd.insert("thumb_path", thumbPath);
                 o.cmd.insert("thumb_w", thumb.width());
                 o.cmd.insert("thumb_h", thumb.height());
+                o.cmd.insert("blurhash", QString::fromLatin1(Blurhash::encodeFor(thumb)));
             } else {
                 QFile::remove(thumbPath);
             }

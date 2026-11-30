@@ -179,7 +179,7 @@ private:
     // the map key of each role, and the role of each key
     QHash<int, QString> m_keys;
     QHash<QString, int> m_roleOf;
-    int m_htmlRole, m_reactionsRole, m_replyRole, m_emotesRole, m_mediaRole, m_thumbRole;
+    int m_htmlRole, m_reactionsRole, m_replyRole, m_emotesRole, m_mediaRole, m_thumbRole, m_blurRole;
     int m_bodyHtmlRole, m_captionHtmlRole, m_threadHtmlRole;
     mutable QHash<QString, Rendered> m_rendered;
     mutable QSet<QString> m_spoilersOpen;   // event ids whose spoilers the reader opened

@@ -62,7 +62,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
 | `close_thread` | | |
 | `retry_send` | `room_id`, `txn_id` (a message the server did not take) | `timeline` |
-| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?` | `timeline` |
+| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?` | `timeline` |
 | `react` | `room_id`, `event_id`, `key` (toggles; on a state row of the open room too: sent to the room, or our own reaction there redacted) | `timeline` |
 | `redact` | `room_id`, `event_id?` or `txn_id?` (discards a local echo), `reason?` | `timeline` |
 | `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode) | `timeline` |
@@ -336,7 +336,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`), `image`, `video`, `audio`, `file`
-(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`),
+(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters),
 `sticker`, `location` (`geo_uri`), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
 `membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).

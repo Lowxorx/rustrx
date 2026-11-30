@@ -50,6 +50,7 @@
 #include "FrameStats.h"
 #include "Perf.h"
 #include "AvatarProvider.h"
+#include "BlurProvider.h"
 #include "ComposerKeys.h"
 #include "KeyboardSlide.h"
 #include "Twemoji.h"
@@ -391,6 +392,7 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("service"), service.data());
     view->rootContext()->setContextProperty(QStringLiteral("appVersion"), QStringLiteral(APP_VERSION));
     view->engine()->addImageProvider(QStringLiteral("rxavatar"), new AvatarProvider);
+    view->engine()->addImageProvider(QStringLiteral("rxblur"), new BlurProvider);
     view->setSource(SailfishApp::pathToMainQml());
     Perf::mark("qml");
     // frame timing in the log, for comparing builds: RUSTRX_FRAMES=1

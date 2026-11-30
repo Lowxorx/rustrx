@@ -147,6 +147,29 @@ private slots:
         QCOMPARE(m.data(m.index(0), role), QVariant(false));
     }
 
+    // a picture's blurhash reaches the delegate as the provider's address,
+    // only a valid one, and a new hash tells blur_url, not every role.
+    // Planted-bug: drop the blurhash -> blur_url line in changedRoles (the
+    // view is told only "blurhash" and keeps the old blur).
+    void blurUrlFollowsTheHash()
+    {
+        TimelineModel m;
+        QVariantMap p = msg("p", "a.jpg");
+        p.insert("type", "image");
+        p.insert("blurhash", "0027F4");
+        m.applyTimeline(ev(1, 1, true, { "p" }, { p }));
+        const int role = m.roleNames().key("blur_url", -1);
+        QVERIFY(role != -1);
+        QCOMPARE(m.data(m.index(0), role).toString(), QStringLiteral("image://rxblur/303032374634"));
+        Told told(&m);
+        p.insert("blurhash", "LEHV6nWB2yk8pyo0adR*.7kCMdn");
+        m.applyTimeline(ev(1, 2, false, { "p" }, { p }));
+        QCOMPARE(m.data(m.index(0), role).toString(), QString());
+        QCOMPARE(told.changed.count(), 1);
+        QVERIFY(told.changed.at(0).at(2).value<QVector<int>>().contains(role));
+        QVERIFY(m.get(0).value("blur_url").toString().isEmpty());
+    }
+
     // neighbouring rows that go are one removal; a moved row moves
     void removalsAndMoves()
     {

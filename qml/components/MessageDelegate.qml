@@ -756,9 +756,23 @@ ListItem {
 
                                 // without a bubble: a shade where it is still loading
                                 Rectangle {
-                                    visible: bubble.bare && picture.status !== Image.Ready
+                                    visible: bubble.bare && picture.status !== Image.Ready && !blur.shown
                                     anchors.fill: parent
                                     color: Theme.rgba(Theme.primaryColor, Theme.opacityFaint / 2)
+                                }
+                                // the sender's blurhash until the picture is there, stretched to
+                                // its box (a small square from rxblur, Blurhash.h); not behind one
+                                // that failed, which looks as before
+                                Image {
+                                    id: blur
+                                    readonly property bool waiting: picture.status === Image.Null || picture.status === Image.Loading
+                                    // there or on its way (no flash of the shade or the name meanwhile)
+                                    readonly property bool shown: waiting && !!model.blur_url && status !== Image.Error
+                                    anchors.fill: parent
+                                    visible: shown && status === Image.Ready
+                                    source: waiting && model.blur_url ? model.blur_url : ""
+                                    fillMode: Image.Stretch
+                                    smooth: true
                                 }
 
                                 Image {
@@ -835,7 +849,8 @@ ListItem {
                                 }
                                 // a video is told from a photo before the tap (0.8 audit, icons)
                                 Image {
-                                    visible: msgType === "video" && picture.status === Image.Ready
+                                    // on its blur too (a video sent without a frame has nothing else)
+                                    visible: msgType === "video" && (picture.status === Image.Ready || blur.visible)
                                     anchors.centerIn: parent
                                     readonly property real side: Math.min(parent.width, parent.height) > 2 * Theme.iconSizeLarge
                                                                  ? Theme.iconSizeLarge : Theme.iconSizeMedium
@@ -848,8 +863,10 @@ ListItem {
                                 }
                                 Label {
                                     anchors.centerIn: parent
+                                    // over a blur only "Large file, tap to load", not the name while it loads
                                     visible: picture.status === Image.Error
                                              || !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
+                                                && (msg.largeWaits || !blur.shown)
                                     //: in place of a picture above the size fetched by itself; a tap fetches it
                                     //% "Large file, tap to load"
                                     text: msg.largeWaits ? qsTrId("rustrx-la-large-file") : (model.body || "")

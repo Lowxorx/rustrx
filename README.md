@@ -297,8 +297,8 @@ and a message's long-press menu can be put in your own order.
 
 ## What 0.8.6 tackled
 
-A comparison with Element X, Element Web, nheko, FluffyChat, Fractal and
-Cinny, and the gaps found there that are small but missed every day.
+Features inspired by the popular clients (Element X, Element Web, nheko,
+FluffyChat, Fractal and Cinny) that Rustrx had not thought of or needed so far.
 
 Chats:
 

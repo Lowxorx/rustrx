@@ -859,11 +859,13 @@ pub(crate) struct TimelineDiff<T> {
     names_ver: u64,
     sent: HashMap<String, Sent<T>>,
     order: Vec<String>,
+    /// items made into JSON by the last pass (perf: timeline_pass `made`)
+    made: usize,
 }
 
 impl<T> TimelineDiff<T> {
     pub(crate) fn new(stream: u64) -> Self {
-        TimelineDiff { stream, seq: 0, full: true, names_ver: 0, sent: HashMap::new(), order: Vec::new() }
+        TimelineDiff { stream, seq: 0, full: true, names_ver: 0, sent: HashMap::new(), order: Vec::new(), made: 0 }
     }
 
     /// The next pass sends every item (the UI asked, or the SDK reset the
@@ -877,6 +879,11 @@ impl<T> TimelineDiff<T> {
         self.names_ver += 1;
     }
 
+    /// How many items the last pass made into JSON (the others were kept).
+    pub(crate) fn made(&self) -> usize {
+        self.made
+    }
+
     /// The event's fields for these items, oldest first, or None when
     /// nothing changed. `make` gives an item's JSON and whether it shows
     /// reader names; `extras` what goes on top.
@@ -887,6 +894,7 @@ impl<T> TimelineDiff<T> {
         mut extras: impl FnMut(&T, &Value) -> Extras,
     ) -> Option<Value> {
         let full = std::mem::take(&mut self.full);
+        self.made = 0;
         let mut changed = Map::new();
         let mut order = Vec::with_capacity(items.len());
         for (id, item) in items {
@@ -906,6 +914,7 @@ impl<T> TimelineDiff<T> {
                 continue;
             }
             let (base, uses_names) = make(item);
+            self.made += 1;
             let x = extras(item, &base);
             let names_ver = uses_names.then_some(self.names_ver);
             let same = self.sent.get(id).map_or(false, |s| s.base == base && s.extras == x);
@@ -1373,6 +1382,32 @@ mod timeline_diff_tests {
         assert_eq!(r.made, 2);
         assert_eq!(r.pass(&[("1", &a), ("2", &b)]), None);
         assert_eq!(r.made, 2);
+    }
+
+    /// Host timing of one pass at 100 to 900 items with nothing changed
+    /// and with one new item (perf: timeline_pass json_us; m2.T5). Not a
+    /// check: run by hand with --ignored --nocapture.
+    #[test]
+    #[ignore]
+    fn timeline_pass_timing() {
+        for n in [100usize, 500, 900] {
+            let items: Vec<(String, Item)> = (0..n)
+                .map(|i| (format!("$event{i:06}:example.org"), item(&format!("message {i} {}", "x".repeat(300)))))
+                .collect();
+            let mut diff = TimelineDiff::<String>::new(1);
+            let make = |s: &String| (json!({ "body": s, "sender": "@a:example.org", "ts": 1 }), false);
+            diff.pass(&items, make, |_, _| Extras::default());
+            let t = std::time::Instant::now();
+            for _ in 0..20 {
+                assert!(diff.pass(&items, make, |_, _| Extras::default()).is_none());
+            }
+            let same = t.elapsed() / 20;
+            let mut grown = items.clone();
+            grown.push(("$new:example.org".into(), item("new")));
+            let t = std::time::Instant::now();
+            diff.pass(&grown, make, |_, _| Extras::default());
+            println!("items={n} unchanged_us={} one_new_us={} made={}", same.as_micros(), t.elapsed().as_micros(), diff.made());
+        }
     }
 
     /// A replaced item goes out alone, with the whole order; an item the

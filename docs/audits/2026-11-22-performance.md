@@ -80,7 +80,7 @@ The large costs, merged:
 | First room list read one room at a time | CB4, ST9 | 65fd3d6 |
 | Whole room list every batch, rebuilt after every quiet minute, six model diffs | CB5, CB6, ST12, RL2, m2.RL2 | 65fd3d6, deltas in 662ea8e |
 | Every role of a row on every new message | RL3 | 65fd3d6 |
-| Rows inserted and moved one by one | ST13, RL6, RL7, ST11 | 65fd3d6, partly |
+| Rows inserted and moved one by one | ST13, RL6, RL7, ST11 | 65fd3d6, 0218d79 |
 | Invitation scan, latest-event listeners, avatar downloads in the list task | ST10, ST15, CB9 | 65fd3d6 |
 | Pictures rewritten, videos fetched again | CB8, MI3, T9 | 65fd3d6 |
 | Media stored twice, no limit | MI4, m1.D1, m2.D1b | 65fd3d6 and 662ea8e, partly |
@@ -97,7 +97,7 @@ The large costs, merged:
 | Main page builds hidden parts, only after logged_in | ST2, ST3, ST4, m1.T1 | 65fd3d6 |
 | gst_init, proximity sensor, D-Bus and file work before the window | ST6, ST7, ST8, ST14, MI10 | 65fd3d6 |
 | Startup not attributable | ST1, m1.T2 | 3b356b7 |
-| Release profile | CB10 | open |
+| Release profile | CB10 | 0.8.6 follow-up |
 
 Found only by measuring:
 
@@ -342,17 +342,130 @@ Disk, jp26 (MiB, as round three measured all three):
 - m1.T3: the core's startup CPU on the jp26 with 71 rooms, about 5 to 6 s
   in the first 10 s of a cold start on every build (on the Prawn it fell
   by 41 % with the key-based stores).
-- m1.M1: memory per room opened, now 1.7 MB, still kept (the 11-18 M4 and
-  M5 questions).
-- m1.N1: on every start the stored token is already expired (401, then a
-  refresh); matrix.org also refreshes every 5 minutes.
+- m1.M1: memory per room opened, still kept (the 11-18 M4 and M5
+  questions); on the C2 no growth per reopen worth a fix (0.8.6
+  follow-up, below).
+- m1.N1: a start after the access token expired refreshes it first
+  (confirmed on the C2); the author's decision (0.8.6 follow-up).
 - m2.T5: the core's timeline diff grows with history (about 10 ms at 500
-  items, 15 ms at 900, on the core thread).
-- ST11: the emoji-size Bindings still sit in every room row.
-- CB10 (release profile, to be tried alone and measured), CB11 (one
-  runtime for all accounts), CB12, CB15, CB16, CB17, RL5, RL9, RL10, RL12,
-  T12, MI9 (malloc_trim, measure first), RL6 (resets, measure first).
-- From the guide: the D-Bus caller check for the notification actions.
+  items, 15 ms at 900, on the jp26's core thread); split further by the
+  0.8.6 follow-up, still to be measured on a long history.
+- RL9, RL10, RL12: see the 0.8.6 follow-up.
+- Done since, see the 0.8.6 follow-up: CB10, CB11, CB12, CB15, CB16,
+  CB17, RL5, RL6, T12, ST11, the D-Bus caller check (SEC4); MI9 measured
+  and not done.
+
+## 0.8.6 follow-up, 2026-11-30
+
+The items still open above, taken up again on 0.8.6 (base dbd2372). By an
+LLM agent under the author's direction, as before. Measured on the Jolla
+C2 (SailfishOS 5.2, the test account: 8 rooms, the longest history about
+60 items), the jp26 not used. The same scripts as round three (rx.py),
+started through D-Bus as a tap does, with perf-log on; three cold and
+three warm starts per build; memory as smaps after each room open, in five
+rooms with nothing unread opened three times. Builds: 0.8.6-90 is HEAD as
+it was, 0.8.6-91 HEAD with only the release profile changed, 0.8.6-93
+the whole follow-up. Medians, the range in brackets.
+
+Already done, the record was behind:
+
+- **CB12, CB15, CB16, CB17** in 0218d79: events serialised once into the
+  C string and read in place on the C++ side; verification requests and
+  state reactions found from the raw event's type before parsing it;
+  `sync_state` sent only when it changes (one per start in the C2's log).
+- **ST11** in 0218d79: the emoji size of the names is set once on the
+  page for all room models; the rows have no Bindings any more, and the
+  preview size is gone.
+- **RL5** as proposed, in 65fd3d6 (badge, glow and sparkle in Loaders, the
+  metrics measured once on the page) and 0218d79 (the emoji-size Bindings
+  gone). The state icons and
+  the initial stay plain items; with 8 rows on the C2 nothing to measure.
+- **RL6** in 65fd3d6: removes and inserts as runs, the rows of a longest
+  run in order stay and the rest moves, the first fill is one insert
+  (tests/cpp/roommodel). No reset for a filter or sort change, so the
+  list keeps its place.
+- **T12** in 65fd3d6: rows without a GIF return before reading the
+  list's position.
+- **CB11** in 3204fa2 (one runtime for all accounts), **SEC4** in 67019c7
+  (notification actions only from the notification server), reworked in
+  c8de0de (any caller of the same user, for a notification Rustrx has up).
+
+Done now (the 0.8.6 follow-up commit):
+
+- **CB10, the release profile**: `opt-level = 3`, `codegen-units = 1`,
+  thin LTO; `panic = "unwind"` stays. Fat LTO was not tried: the build
+  slice on the e15 is shared, and one unit already peaks at 6.8 GB.
+
+  | Jolla C2 | 0.8.6-90 (opt 2, 16 units) | 0.8.6-91 (opt 3, 1 unit) |
+  |---|---|---|
+  | librustrx.so / RPM | 84.9 / 23.7 MB | 57.9 / 20.5 MB |
+  | the library resident, 30 s after a start | 44.9 MB | 33.8 MB |
+  | process RSS, 30 s after a start | 161 MB | 150 MB |
+  | cold: `client built` | 221 (213 to 254) ms | 194 (188 to 201) ms |
+  | cold: `session restored` | 362 (348 to 417) ms | 284 (270 to 297) ms |
+  | cold: `sync started` | 460 (430 to 480) ms | 340 (324 to 356) ms |
+  | cold: first frame / `settled` | 2649 / 2533 ms | 2716 / 2562 ms |
+  | warm: `sync started` / `settled` | 129 / 1715 ms | 135 / 1690 ms |
+  | CPU in the first 10 s, cold (ticks) | 407 | 395 |
+
+  The core's own steps at a cold start are 12 to 26 % shorter, the
+  ranges apart; the first frame and the warm starts are bound by the QML
+  and stay within their spread. On 0.8.6-93 the memory run held the 13 MB
+  throughout: 149.4 MB on the list (162.5 on -90), 192.0 MB after the 15
+  opens (205.3). The cost is on the build host: the library alone takes
+  14 m 45 s instead of 9 m 22 s at `-j 2`, 6.1 GB instead of 4 GB; from
+  scratch 33.5 min and 6.8 GB.
+- **m2.T5**, instrumented: `timeline_pass` now says how many items the
+  pass made into JSON (`made`) and how long the compare alone took
+  (`pass_us`). On the C2 (0.8.6-93), in 43 passes at 11 to 60 items,
+  `made` equalled `sent` every time. The passes that made nothing took
+  340 to 1201 us for 24 to 41 items, nearly all of it in the compare
+  (`pass_us`): 14 to 30 us per item. The same loop on the e15 (x86, a
+  host test run by hand, the extras left empty) takes 35 / 74 us at 500 /
+  900 unchanged items, under 0.1 us per item. So the cost per item is in
+  the pass, not in making JSON again, but the cause is not known: the
+  extras per item, or a core shared with the room page being built (all
+  these passes fell into room opens). The C2's rooms are short and quiet,
+  so whether the SDK replaces items in a busy room of 900 items is not
+  shown either. It waits for a run on a long history with these fields.
+
+Measured, and left as they are:
+
+- **MI9, malloc_trim**: after the 15 opens and 30 s at rest, a
+  `malloc_trim(0)` called into the running app (gdb, 0.8.6-90; it
+  returned 1, memory was given back) freed 1.7 MB of 205.3 MB (0.9 %;
+  heap 44.8 to 43.8 MB), and five more opens took it back to 205.7. On
+  this 8-room account with a 45 MB heap that is not worth a call on the
+  way to the background; a big account was not measured.
+- **m1.M1, memory per room**: on 0.8.6-90 the list stood at 162.5 MB;
+  the first room opened added 31.0 MB (the room page and what it loads,
+  the first room's timeline), the second 8.8 MB, the next three 0.4 to 1.0
+  MB each. Opening the same five rooms again added 0.7 MB and then 0.4 MB
+  per round (heap 43.3 to 44.8 MB). So little is kept per room on the C2.
+  The 1.7 MB per room on the jp26 were 15 different rooms of a big
+  account; a guess is that they hold longer histories and more pictures
+  than the C2's rooms, not measured.
+- **m1.N1, the expired token**: confirmed on the C2. With no Rustrx
+  process for 7 minutes (the stand-in stopped), the start's first request
+  refreshes the token (`tokens refreshed` right after `sync started`);
+  with the stand-in running the token stays fresh. The SDK keeps no
+  expiry time, and a refresh of our own before the first request would be
+  a second path into the refresh-token rotation that ended sessions before
+  (11-17). One round trip per account and cold start; the author's
+  decision.
+
+Still open:
+
+- **RL9**: `allowDeletion: false` would drop Silica's spinner when a tab
+  comes back after 30 s, a visible change; and it needs a long list.
+- **RL10**: needs RL1's image provider with its own cache.
+- **RL12**: a guess; taking the indent from the role flags would take the
+  icons' widths from their sizes instead of the laid-out row, a layout
+  risk, and 8 rows show nothing either way.
+- **m2.T5**: as above.
+
+Also seen: twice on the C2 two `tokens refreshed` lines 80 to 160 ms
+apart (21:16:28, 23:18:18 on 11-29); not followed.
 
 ## Measured or checked, not findings
 
@@ -384,6 +497,8 @@ So the next audit does not measure them again:
 - The 11-18 fixes hold: two glibc arenas, the low-memory SQLite pools.
 - Room subscriptions are replaced on each open, not added; the SDK event
   cache shrinks closed rooms.
+- `malloc_trim(0)` when idle (MI9, 0.8.6 follow-up): 1.7 MB of 205 MB on
+  the C2's 8-room account; the two arenas leave little to give back.
 - Pictures in the list and the chat are asynchronous with `sourceSize`;
   a GIF keeps one frame (`cache: false`); the pixmap cache keeps 2 MB.
 

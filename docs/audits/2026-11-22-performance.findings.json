@@ -82,7 +82,7 @@
    "id": "ST13",
    "severity": "low",
    "area": "room list models (RoomModel.cpp, RoomDelegate.qml)",
-   "status": "PARTLY: first fill one insert and changes as ranges (65fd3d6); the emoji-size Bindings (ST11) still in every row",
+   "status": "FIXED 65fd3d6 (first fill one insert, changes as ranges), 0218d79 (the emoji size set once on the page for all models: ST11)",
    "summary": "The first fill inserted rows one at a time, moves went row by row, and the first delegate re-rendered every row of its model.",
    "test": "",
    "merged": [
@@ -309,15 +309,15 @@
    "id": "CB10",
    "severity": "low",
    "area": "build (core/Cargo.toml)",
-   "status": "OPEN: profile unchanged (opt-level 2, thin LTO, 16 units); to be tried alone and measured",
+   "status": "FIXED in the 0.8.6 follow-up 2026-11-30 commit: opt-level 3, codegen-units 1, thin LTO (fat LTO not tried: the build slice is shared and one unit already peaks at 6.8 GB)",
    "summary": "Release profile: opt-level 2, 16 codegen units, thin LTO.",
-   "test": ""
+   "test": "measured, Jolla C2, 3 cold + 3 warm starts each, 0.8.6-90 (HEAD) against 0.8.6-91 (the profile alone): librustrx.so 84.9 -> 57.9 MB, RPM 23.7 -> 20.5 MB, the library resident 44.9 -> 33.8 MB, process RSS 161 -> 150 MB; cold: client built 221 -> 194 ms, session restored 362 -> 284 ms, sync started 460 -> 340 ms (ranges apart); first frame, settled and warm starts unchanged within their spread; e15 build of the library from scratch 33.5 min, 6.8 GB peak at -j 2"
   },
   {
    "id": "CB11",
    "severity": "low",
    "area": "multi-account (lib.rs, session.rs)",
-   "status": "OPEN: not done",
+   "status": "FIXED 3204fa2 (one runtime for all accounts)",
    "summary": "One tokio runtime and four store pools per account.",
    "test": ""
   },
@@ -325,9 +325,9 @@
    "id": "CB12",
    "severity": "low",
    "area": "bridge (lib.rs, Rustrx.cpp)",
-   "status": "OPEN: not done",
+   "status": "FIXED 0218d79 (serde_json::to_vec and CString::from_vec_unchecked; QByteArray::fromRawData on the C++ side)",
    "summary": "Each event copied twice on its way to C++.",
-   "test": ""
+   "test": "lib.rs nul_in_a_command_still_reaches_the_ui"
   },
   {
    "id": "CB13",
@@ -349,7 +349,7 @@
    "id": "CB15",
    "severity": "low",
    "area": "verification (verification.rs)",
-   "status": "OPEN: not done",
+   "status": "FIXED 0218d79 (a raw handler reads type and msgtype first: verification_request_of)",
    "summary": "The verification handler deserializes every m.room.message in every sync.",
    "test": ""
   },
@@ -357,23 +357,23 @@
    "id": "CB16",
    "severity": "low",
    "area": "state reactions (state_reactions.rs)",
-   "status": "OPEN: not checked",
+   "status": "FIXED 0218d79 (the raw type checked before the event is parsed: counts_for_state_reactions)",
    "summary": "Every timeline event of the open room parsed into a full Value to find reactions.",
-   "test": ""
+   "test": "state_reactions.rs tests"
   },
   {
    "id": "CB17",
    "severity": "low",
    "area": "sync state (sync.rs)",
-   "status": "OPEN: not done",
+   "status": "FIXED 0218d79 (sent only when the state or message differs: sync_state_changed)",
    "summary": "sync_state sent twice at every start.",
-   "test": ""
+   "test": "sync.rs a_repeated_sync_state_is_sent_once; the C2 log of 0.8.6 follow-up 2026-11-30: one sync_state per start"
   },
   {
    "id": "RL5",
    "severity": "low",
    "area": "room row weight (RoomDelegate.qml)",
-   "status": "PARTLY: badge, glow and sparkle are Loaders now (65fd3d6); the rest not followed",
+   "status": "FIXED as proposed: badge, glow and sparkle in Loaders and the metrics measured once on the page (65fd3d6), the emoji-size Bindings gone (0218d79); the state icons and the initial stay plain items (not measurable with the C2's 8 rows)",
    "summary": "About 15 objects and 40 bindings per row that most rows never show.",
    "test": ""
   },
@@ -389,7 +389,7 @@
    "id": "RL9",
    "severity": "low",
    "area": "tabs (MainPage.qml)",
-   "status": "OPEN: not followed",
+   "status": "OPEN: allowDeletion: false would drop Silica's spinner when a tab comes back after 30 s, a visible change; needs a long list (C2: 8 rooms) and the author's yes",
    "summary": "Visited tabs stay alive 30 s and get every update.",
    "test": ""
   },
@@ -397,7 +397,7 @@
    "id": "RL10",
    "severity": "low",
    "area": "avatars (pixmap cache)",
-   "status": "OPEN: not followed",
+   "status": "OPEN: needs RL1's image provider with its own cache; nothing to raise from QML",
    "summary": "Scrolling back reloads avatars from disk; Qt's pixmap cache keeps 2 MB.",
    "test": ""
   },
@@ -413,7 +413,7 @@
    "id": "RL12",
    "severity": "low",
    "area": "room row preview",
-   "status": "OPEN: a guess, not followed",
+   "status": "OPEN: a guess; the indent from the role flags would take the icons' widths from their sizes instead of the laid-out row (a layout risk); not measurable with 8 rows",
    "summary": "The preview's line handler.",
    "test": ""
   },
@@ -429,7 +429,7 @@
    "id": "T12",
    "severity": "low",
    "area": "chat rows (MessageDelegate.qml)",
-   "status": "OPEN: the inView binding is still there",
+   "status": "FIXED 65fd3d6 (rows without a GIF return before reading contentY)",
    "summary": "inView re-evaluates on every scroll frame in every row.",
    "test": ""
   },
@@ -469,17 +469,17 @@
    "id": "MI9",
    "severity": "low",
    "area": "glibc (main.cpp)",
-   "status": "OPEN: measure first",
+   "status": "OPEN: measured in the 0.8.6 follow-up 2026-11-30 and not done: malloc_trim(0) gives back too little on the C2's 8-room account to call on the way to the background; a big account not measured",
    "summary": "malloc_trim when idle could give back the freed heap.",
-   "test": ""
+   "test": "measured, Jolla C2, 0.8.6-90: after 15 room opens and 30 s rest, malloc_trim(0) through gdb (returned 1): RSS 205.3 -> 203.6 MB (1.7 MB, 0.9 %), heap 44.8 -> 43.8 MB; 5 more opens: 205.7 MB; 8 rooms, 45 MB heap"
   },
   {
    "id": "RL6",
    "severity": "low",
    "area": "filter and sort (RoomModel.cpp)",
-   "status": "OPEN: resets to be measured first",
+   "status": "FIXED 65fd3d6 (removes and inserts as runs, a longest run in order stays and the rest moves, the first fill one insert); no reset for a filter or sort change, so the list keeps its place (0218d79 places a delta's rows one by one)",
    "summary": "Filter, sort change and mark read under 'by unread' emit one signal per row.",
-   "test": ""
+   "test": "tests/cpp/roommodel (signal counts, planted bugs); no long list on the C2 to time a filter keystroke"
   },
   {
    "id": "m1.T3",
@@ -493,17 +493,17 @@
    "id": "m1.M1",
    "severity": "low",
    "area": "memory per room",
-   "status": "OPEN (continues the 11-18 M4 and M5)",
+   "status": "OPEN, measured on the C2 (0.8.6 follow-up 2026-11-30): no growth per reopen worth a fix; the first room open costs most",
    "summary": "Memory per room opened is kept, not given back.",
-   "test": "measured: jp26 2.2 -> 1.7 MB per room (0.8.2-1); jp26 RSS after 15 rooms 271 / 246 / 247 MB (0.8.1-15 / 0.8.2-1 / 0.8.2-4, round three in front)"
+   "test": "measured: jp26 2.2 -> 1.7 MB per room (0.8.2-1); jp26 RSS after 15 rooms 271 / 246 / 247 MB (0.8.1-15 / 0.8.2-1 / 0.8.2-4, round three in front); Jolla C2, 0.8.6-90, 5 rooms opened 3 times: list 162.5 MB; first open (the DM) +31.0 MB, second room +8.8 MB, the next three +0.4 to 1.0 MB; second and third round +0.7 and +0.4 MB for five reopens each (heap 43.3 -> 44.8 MB)"
   },
   {
    "id": "m1.N1",
    "severity": "low",
    "area": "token refresh",
-   "status": "OPEN: not followed",
+   "status": "OPEN: confirmed on the C2 (0.8.6 follow-up 2026-11-30): after 7 min without a Rustrx process the start refreshes the token at once; the SDK keeps no expiry, and a refresh of our own before the first request would be a second path into the refresh-token rotation that ended sessions before (11-17); the author's decision",
    "summary": "On every start the stored access token is already expired (401, then refresh); matrix.org also refreshes every 5 min.",
-   "test": "log"
+   "test": "log, Jolla C2"
   },
   {
    "id": "m2.T4",
@@ -517,9 +517,9 @@
    "id": "m2.T5",
    "severity": "low",
    "area": "core timeline diff",
-   "status": "OPEN: watch",
+   "status": "OPEN: instrumented in the 0.8.6 follow-up 2026-11-30 commit (timeline_pass made, pass_us); made equals sent on the C2, so unchanged items are not made into JSON again; the per-item cost of the pass itself is unexplained; to be measured on a long history",
    "summary": "The diff's json_us grows with history: about 10 ms at 500 items, 15 ms at 900 (core thread, no frame cost).",
-   "test": "perf: timeline_pass"
+   "test": "Jolla C2, 0.8.6-93: 43 passes at 11 to 60 items, made == sent every time; passes with made=0: 340 to 1201 us for 24 to 41 items, nearly all pass_us (14 to 30 us per item, during room opens); e15 host test timeline_pass_timing (ignored, by hand, extras empty): 35 / 74 us at 500 / 900 unchanged items; jp26 round three: json_us median 9 ms at 700 to 1000 items with sent=0"
   },
   {
    "id": "m3.C1",
@@ -616,7 +616,7 @@
    "id": "SEC4",
    "severity": "low",
    "area": "security (notification actions)",
-   "status": "OPEN: question 1 of security-review-guide.md",
+   "status": "FIXED 67019c7 (notification actions only from the notification server), reworked c8de0de (any caller of the same user, for a notification Rustrx has up)",
    "summary": "D-Bus caller checks for the notification actions.",
    "test": ""
   },
@@ -709,6 +709,10 @@
   {
    "id": "NF14",
    "what": "Room list live updates: the app's list matched a full refresh on both phones (rounds two and three)."
+  },
+  {
+   "id": "NF15",
+   "what": "malloc_trim(0) when idle (MI9, 0.8.6 follow-up, Jolla C2, 8 rooms): 1.7 MB of 205.3 MB given back after 15 room opens (heap 44.8 -> 43.8 MB), taken again by five more opens."
   }
  ],
  "dead_ends": [

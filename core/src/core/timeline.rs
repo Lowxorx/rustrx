@@ -277,11 +277,13 @@ impl Core {
             // the room page opens there, so it is in the first items too
             let own_read = timeline.latest_user_read_receipt_timeline_event_id(own).await;
             let prep = pass.elapsed();
+            let pass_us;
             let list: Vec<(String, Arc<TimelineItem>)> = items.iter().map(|i| (i.unique_id().0.clone(), i.clone())).collect();
             let payload = {
                 let counts = state_reactions.as_ref().map(|s| s.lock());
                 let mut kept = lock_replies();
                 let mut fetched = Vec::new();
+                let t = std::time::Instant::now();
                 let payload = diff.pass(
                     &list,
                     |i| {
@@ -308,6 +310,7 @@ impl Core {
                         }
                     },
                 );
+                pass_us = t.elapsed().as_micros() as u64;
                 for reply in &fetched {
                     kept.put(reply);
                 }
@@ -315,7 +318,7 @@ impl Core {
             };
             let sent = payload.as_ref().map_or(0, |p| p["items"].as_object().map_or(0, |o| o.len()));
             let full = payload.as_ref().is_some_and(|p| p["full"] == Value::Bool(true));
-            tracing::debug!(target: "rustrx::perf", items = items.len(), sent, full, prep_us = prep.as_micros() as u64,
+            tracing::debug!(target: "rustrx::perf", items = items.len(), sent, full, made = diff.made(), pass_us, prep_us = prep.as_micros() as u64,
                             json_us = (pass.elapsed() - prep).as_micros() as u64, "timeline_pass");
             if let Some(payload) = payload {
                 emit(payload);

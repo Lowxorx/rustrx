@@ -27,7 +27,7 @@ def run(expr):
     return json.loads(out.stdout)
 
 
-DEFAULTS = ["reply", "thread", "edit", "endpoll", "copy", "save", "more",
+DEFAULTS = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "more",
             "quote", "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
 
 
@@ -55,29 +55,39 @@ def split(rows, room, order="parse('')"):
 
 
 def test_split_by_the_line_and_skips_what_the_message_has_not():
-    # someone else's text: no Edit, no Save, not a poll; nothing takes their place
-    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "endpoll", "save", "remove")}
+    # someone else's text, not edited: no Edit, no Edit history, no Save, not a poll; nothing takes their place
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "endpoll", "save", "remove")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "copy"]
     assert got["more"] == ["quote", "select", "link", "forward", "emoji", "source", "pin", "report"]
 
 
 def test_room_overflow_goes_first_on_the_more_page_in_order():
-    # one's own text: everything but End poll
+    # one's own edited text: everything but End poll
     rows = {k: 1 for k in DEFAULTS if k != "endpoll"}
     got = split(rows, 2)
     assert got["direct"] == ["reply", "thread"]
-    assert got["more"][:3] == ["edit", "copy", "save"]
-    assert got["more"][3:5] == ["quote", "select"]
+    assert got["more"][:4] == ["edit", "history", "copy", "save"]
+    assert got["more"][4:6] == ["quote", "select"]
+
+
+def test_edit_history_is_in_the_menu_after_edit():
+    # someone else's edited text: Edit history where Edit would be
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "endpoll", "save", "remove")}
+    got = split(rows, 4)
+    assert got["direct"] == ["reply", "thread", "history", "copy"]
+    # a stored order from before Edit history gets it after Edit, above the line
+    old = run("parse('reply,thread,edit,endpoll,copy,save,more,select')")
+    assert old.index("history") == old.index("edit") + 1 and old.index("history") < old.index("more")
 
 
 def test_own_open_poll_has_end_poll_where_edit_would_be():
     # a poll is never editable here: End poll stands in the menu in Edit's place
-    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "save", "copy")}
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "save", "copy")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "endpoll"]
-    # a stored order from before End poll gets it after Edit
-    assert run("parse('reply,thread,edit,copy,more,save')")[:4] == ["reply", "thread", "edit", "endpoll"]
+    # a stored order from before End poll gets it after Edit (and Edit history)
+    assert run("parse('reply,thread,edit,copy,more,save')")[:5] == ["reply", "thread", "edit", "history", "endpoll"]
 
 
 def test_emoji_take_one_line_each():

@@ -787,18 +787,83 @@ impl Core {
         let rooms = self.room_pills(rooms).await;
         let tl = self.timeline_holding(&room, event_id.as_deref()).await?;
         let id = Self::item_id(event_id, txn_id)?;
-        let old_html = match &id {
-            TimelineEventItemId::EventId(e) => tl.item_by_event_id(e).await.and_then(|item| {
+        // a picture's, video's or file's edit is its caption: the file stays
+        let (old_html, media) = match &id {
+            TimelineEventItemId::EventId(e) => tl.item_by_event_id(e).await.map_or((None, false), |item| {
+                let html = |f: Option<&matrix_sdk::ruma::events::room::message::FormattedBody>| f.map(|f| f.body.clone());
                 match item.content().as_message().map(|m| m.msgtype()) {
-                    Some(MessageType::Text(t)) => t.formatted.as_ref().map(|f| f.body.clone()),
-                    Some(MessageType::Emote(t)) => t.formatted.as_ref().map(|f| f.body.clone()),
-                    _ => None,
+                    Some(MessageType::Text(t)) => (html(t.formatted.as_ref()), false),
+                    Some(MessageType::Emote(t)) => (html(t.formatted.as_ref()), false),
+                    Some(MessageType::Image(c)) => (html(c.formatted_caption()), true),
+                    Some(MessageType::Video(c)) => (html(c.formatted_caption()), true),
+                    Some(MessageType::File(c)) => (html(c.formatted_caption()), true),
+                    Some(MessageType::Audio(c)) => (html(c.formatted_caption()), true),
+                    _ => (None, false),
                 }
             }),
-            TimelineEventItemId::TransactionId(_) => None,
+            TimelineEventItemId::TransactionId(_) => (None, false),
         };
-        let content: RoomMessageEventContentWithoutRelation = edit_content(body, old_html.as_deref(), emotes, mentions, &rooms).into();
-        tl.edit(&id, EditedContent::RoomMessage(content)).await?;
+        let content = edit_content(body, old_html.as_deref(), emotes, mentions, &rooms);
+        let edited = if media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) };
+        tl.edit(&id, edited).await?;
+        Ok(())
+    }
+
+    /// A message's earlier versions, newest first, each with its time:
+    /// "edit_history". The timeline keeps the latest edit only, so the
+    /// edits are asked of the server (relations of type m.replace, by type
+    /// only: in an encrypted room it sees m.room.encrypted), decrypted by
+    /// the SDK, a bounded number of pages.
+    pub(crate) async fn edit_history(&self, room_id: &str, event_id: &str) -> Result<()> {
+        use matrix_sdk::room::{IncludeRelations, RelationsOptions};
+        use matrix_sdk::ruma::events::relation::RelationType;
+        let room = self.room(room_id).await?;
+        let id = EventId::parse(event_id)?;
+        let tl = self.timeline_holding(&room, Some(event_id)).await?;
+        let item = tl.item_by_event_id(&id).await.context("the message is not in the loaded timeline")?;
+        let mut original = item.original_json().map(raw_value).context("no source for this message yet")?;
+        // the target and its sender as the timeline knows them, not as the JSON may lack them
+        original["event_id"] = json!(event_id);
+        original["sender"] = json!(item.sender().as_str());
+        let mut opts = RelationsOptions {
+            include_relations: IncludeRelations::RelationsOfType(RelationType::Replacement),
+            limit: Some(UInt::from(EDIT_HISTORY_PAGE)),
+            ..Default::default()
+        };
+        let mut edits = Vec::new();
+        let mut more = false;
+        for page in 1..=EDIT_HISTORY_PAGES {
+            let found = room.relations(id.clone(), opts.clone()).await?;
+            edits.extend(found.chunk.iter().map(|ev| raw_value(ev.raw())));
+            match found.next_batch_token {
+                Some(token) if page < EDIT_HISTORY_PAGES => opts.from = Some(token),
+                Some(_) => more = true,
+                None => break,
+            }
+        }
+        let versions = edit_versions(&original, &edits);
+        self.emit(json!({"ev": "edit_history", "event_id": event_id, "versions": versions, "more": more}));
+        Ok(())
+    }
+
+    /// The loaded part of a chat as text (the UI's transcript) into
+    /// `folder` (Documents): "rustrx-chat-<room>-<day>.txt", `-2`, `-3`
+    /// before the extension when a file has that name, new only and never
+    /// through a link (export_new_file), readable by its owner only.
+    /// Straight from memory: no copy of it is left anywhere else.
+    pub(crate) async fn export_chat(&self, folder: String, room_name: &str, day: &str, text: String) -> Result<()> {
+        let dir = PathBuf::from(folder);
+        let names = chat_export_names(room_name, day);
+        let mut bytes = text.into_bytes();
+        if bytes.last() != Some(&b'\n') {
+            bytes.push(b'\n');
+        }
+        let out = tokio::task::spawn_blocking(move || {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            export_new_file_mode(&dir, &names, &bytes, 0o600)
+        })
+        .await??;
+        self.emit(json!({"ev": "chat_exported", "path": out.to_string_lossy()}));
         Ok(())
     }
 
@@ -1216,10 +1281,13 @@ impl Core {
         // are no longer looked for and go with the sweep)
         let stem = format!("{}{}", crate::serialize::cache_name(&[room.room_id().as_str(), event_id]), if thumb { "-thumb" } else { "" });
         // the file from an earlier run, under any name this function gives
-        // (below); not for an edited message, whose file may be another one
+        // (below); not for an edited message whose file may be another one
+        // (one whose caption alone changed keeps its file)
         media_cache::swept(&media_dir).await;
         let drawn = thumb || matches!(msgtype, Some(MessageType::Image(_))) || item.content().as_sticker().is_some();
-        let cached = if item.content().as_message().is_some_and(|m| m.is_edited()) {
+        let edited = item.content().as_message().is_some_and(|m| m.is_edited());
+        let cached = if edited && !same_media_after_edit(item.original_json().map(raw_value).as_ref(),
+                                                         item.latest_edit_json().map(raw_value).as_ref()) {
             None
         } else {
             let mut exts: Vec<&str> = MEDIA_EXTENSIONS.to_vec();
@@ -1437,6 +1505,12 @@ pub(crate) fn emote_stem(mxc: &str) -> String {
 /// swap the folder for a link between a check and the write and so lead
 /// the copy into Rustrx's own files (the name is the sender's choice).
 pub(crate) fn export_new_file(dir: &std::path::Path, names: &[&str], bytes: &[u8]) -> Result<PathBuf> {
+    export_new_file_mode(dir, names, bytes, 0o666)
+}
+
+/// export_new_file with the new file's permissions (before the umask):
+/// 0o600 for what only its owner should read (an exported chat).
+pub(crate) fn export_new_file_mode(dir: &std::path::Path, names: &[&str], bytes: &[u8], mode: u32) -> Result<PathBuf> {
     use std::io::Write;
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::fs::OpenOptionsExt;
@@ -1449,7 +1523,7 @@ pub(crate) fn export_new_file(dir: &std::path::Path, names: &[&str], bytes: &[u8
     for name in names {
         let c_name = std::ffi::CString::new(*name).map_err(|_| anyhow!("a file name with a NUL"))?;
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        let fd = unsafe { libc::openat(folder.as_raw_fd(), c_name.as_ptr(), flags, 0o666 as libc::c_uint) };
+        let fd = unsafe { libc::openat(folder.as_raw_fd(), c_name.as_ptr(), flags, mode as libc::c_uint) };
         if fd < 0 {
             let err = std::io::Error::last_os_error();
             if err.kind() == std::io::ErrorKind::AlreadyExists {
@@ -1642,6 +1716,110 @@ fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&Hash
 /// people given, plus those of the message as it was (`old_html`) whose
 /// shortcode or name the new text still has. The edit field picks no
 /// people, so without this every pill of the message was lost.
+/// A caption's edit from the content an edit of a text would have (its
+/// markdown, pills and custom emoji, its mentions): the SDK puts it into
+/// the message as sent, so the file stays.
+fn caption_edit(content: RoomMessageEventContent) -> EditedContent {
+    let (caption, formatted_caption) = match content.msgtype {
+        MessageType::Text(t) => (t.body, t.formatted),
+        other => (other.body().to_owned(), None),
+    };
+    EditedContent::MediaCaption { caption: Some(caption), formatted_caption, mentions: content.mentions }
+}
+
+/// What one version of a message reads: a text's body; a picture's,
+/// video's or file's caption, or its file name where it has none.
+fn version_text(content: &Value) -> String {
+    let body = content["body"].as_str().unwrap_or("");
+    match content["msgtype"].as_str() {
+        Some("m.image" | "m.video" | "m.file" | "m.audio") => match content["filename"].as_str() {
+            Some(name) if name != body => body.to_owned(),
+            Some(name) => name.to_owned(),
+            None => body.to_owned(),
+        },
+        _ => body.to_owned(),
+    }
+}
+
+/// A message's versions for its edit history, newest first: the edits
+/// (`edits`, events relating to it, as the server and the SDK gave them)
+/// and `original` last, each `{ts, body}`, or `{ts, utd: true}` for an
+/// edit that could not be decrypted. Only what the timeline itself counts
+/// as an edit: a replacement of this event by its own sender, with new
+/// content, not removed, each once; its text is the new content's, never
+/// the "* ..." fallback body.
+fn edit_versions(original: &Value, edits: &[Value]) -> Vec<Value> {
+    let target = original["event_id"].as_str().unwrap_or("");
+    let sender = original["sender"].as_str().unwrap_or("");
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<(u64, Value)> = Vec::new();
+    for e in edits {
+        let relates = &e["content"]["m.relates_to"];
+        if e["sender"].as_str() != Some(sender) || sender.is_empty()
+            || relates["rel_type"].as_str() != Some("m.replace") || relates["event_id"].as_str() != Some(target)
+            || !e["unsigned"]["redacted_because"].is_null()
+        {
+            continue;
+        }
+        let Some(id) = e["event_id"].as_str() else { continue };
+        let ts = e["origin_server_ts"].as_u64().unwrap_or(0);
+        let version = match e["type"].as_str() {
+            Some("m.room.message") if e["content"]["m.new_content"].is_object() => {
+                json!({"ts": ts, "body": version_text(&e["content"]["m.new_content"])})
+            }
+            Some("m.room.encrypted") => json!({"ts": ts, "utd": true}),
+            _ => continue,
+        };
+        if seen.insert(id.to_owned()) {
+            out.push((ts, version));
+        }
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut versions: Vec<Value> = out.into_iter().map(|(_, v)| v).collect();
+    versions.push(json!({"ts": original["origin_server_ts"].as_u64().unwrap_or(0), "body": version_text(&original["content"])}));
+    versions
+}
+
+/// An exported chat's file names: "rustrx-chat-<room>-<day>.txt" with the
+/// room's name cleaned as a saved file's is (export_name) and cut short,
+/// "rustrx-chat-<day>.txt" when nothing of it is left; then the same with
+/// `-2`, `-3`, ... A day that is not YYYY-MM-DD is left out.
+fn chat_export_names(room_name: &str, day: &str) -> Vec<String> {
+    let day = Some(day).filter(|d| d.len() == 10 && d.chars().all(|c| c.is_ascii_digit() || c == '-'));
+    let short: String = room_name.chars().take(CHAT_EXPORT_NAME_CHARS).collect();
+    let mut name = String::from("rustrx-chat");
+    for part in [export_name(&short).map(|n| n.replace(' ', "-")), day.map(str::to_owned)].into_iter().flatten() {
+        name.push('-');
+        name.push_str(&part);
+    }
+    name.push_str(".txt");
+    super::account::numbered_names(&name, CHAT_EXPORT_FILES)
+}
+
+/// How many same-day exports of one chat get a name of their own.
+const CHAT_EXPORT_FILES: usize = 99;
+
+/// The addresses of a message's file and of its thumbnail (encrypted or
+/// not), from its content as JSON.
+fn media_refs(content: &Value) -> (Option<&str>, Option<&str>) {
+    let main = content["url"].as_str().or_else(|| content["file"]["url"].as_str());
+    let info = &content["info"];
+    let thumb = info["thumbnail_url"].as_str().or_else(|| info["thumbnail_file"]["url"].as_str());
+    (main, thumb)
+}
+
+/// An edited message whose file and thumbnail are still those it was sent
+/// with (a caption edit): its copy in the cache is still the right one.
+fn same_media_after_edit(original: Option<&Value>, latest_edit: Option<&Value>) -> bool {
+    match (original, latest_edit) {
+        (Some(o), Some(e)) => {
+            let before = media_refs(&o["content"]);
+            before.0.is_some() && before == media_refs(&e["content"]["m.new_content"])
+        }
+        _ => false,
+    }
+}
+
 fn edit_content(body: &str, old_html: Option<&str>, emotes: Option<&HashMap<String, String>>,
                 mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> RoomMessageEventContent {
     let mut all_emotes: HashMap<String, String> = old_html.map(emotes_in_html).unwrap_or_default();
@@ -2017,6 +2195,134 @@ mod tests {
         assert_eq!(picture_extension(b"\0\0\0\x18ftypmp42"), None);
         assert_eq!(picture_extension(b"OggS"), None);
         assert_eq!(picture_extension(b""), None);
+    }
+
+    fn edit_event(id: &str, sender: &str, ts: u64, new_body: &str) -> serde_json::Value {
+        json!({"type": "m.room.message", "event_id": id, "sender": sender, "origin_server_ts": ts,
+               "content": {"msgtype": "m.text", "body": format!("* {new_body}"),
+                           "m.new_content": {"msgtype": "m.text", "body": new_body},
+                           "m.relates_to": {"rel_type": "m.replace", "event_id": "$orig"}}})
+    }
+
+    /// The edit history: newest first, the original last, each edit's new
+    /// content (not its "* " fallback), only its own sender's replacements
+    /// of this event, each once, removed ones left out, an unreadable one
+    /// marked. Planted-bugs: read the edit's top-level body (the page shows
+    /// "* new"); drop the sender check (anyone's "edit" would be listed as
+    /// the author's words); sort oldest first.
+    #[test]
+    fn edit_history_lists_the_authors_versions_newest_first() {
+        let original = json!({"type": "m.room.message", "event_id": "$orig", "sender": "@me:s", "origin_server_ts": 100,
+                              "content": {"msgtype": "m.text", "body": "first"}});
+        let mut removed = edit_event("$r", "@me:s", 400, "gone");
+        removed["unsigned"] = json!({"redacted_because": {"type": "m.room.redaction"}});
+        let mut other_target = edit_event("$t", "@me:s", 500, "elsewhere");
+        other_target["content"]["m.relates_to"]["event_id"] = json!("$another");
+        let utd = json!({"type": "m.room.encrypted", "event_id": "$u", "sender": "@me:s", "origin_server_ts": 250,
+                         "content": {"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.replace", "event_id": "$orig"}}});
+        let edits = vec![
+            edit_event("$a", "@me:s", 200, "second"),
+            edit_event("$b", "@me:s", 300, "third"),
+            edit_event("$b", "@me:s", 300, "third"),
+            edit_event("$x", "@troll:s", 350, "not mine"),
+            removed,
+            other_target,
+            utd,
+        ];
+        let v = edit_versions(&original, &edits);
+        assert_eq!(v, vec![
+            json!({"ts": 300, "body": "third"}),
+            json!({"ts": 250, "utd": true}),
+            json!({"ts": 200, "body": "second"}),
+            json!({"ts": 100, "body": "first"}),
+        ]);
+        // no edits at all: the message as sent
+        assert_eq!(edit_versions(&original, &[]), vec![json!({"ts": 100, "body": "first"})]);
+    }
+
+    /// A picture's version reads as its caption, or its file name without
+    /// one. Planted-bug: give the body alone (a picture without caption
+    /// would read as its file name only by luck of the sender's client).
+    #[test]
+    fn a_media_version_is_its_caption() {
+        assert_eq!(version_text(&json!({"msgtype": "m.image", "body": "look", "filename": "cat.jpg"})), "look");
+        assert_eq!(version_text(&json!({"msgtype": "m.image", "body": "cat.jpg", "filename": "cat.jpg"})), "cat.jpg");
+        assert_eq!(version_text(&json!({"msgtype": "m.file", "body": "r.pdf"})), "r.pdf");
+        assert_eq!(version_text(&json!({"msgtype": "m.text", "body": "hi", "filename": "x"})), "hi");
+    }
+
+    /// A caption's edit keeps its markdown, the pills and the mentions,
+    /// and is a caption edit, never a text message in the picture's place.
+    /// Planted-bugs: send EditedContent::RoomMessage for media (the SDK
+    /// sends a text edit, other clients show the picture as text); drop
+    /// the mentions (MediaCaption's None removes them).
+    #[test]
+    fn a_caption_edit_keeps_its_formatting_and_mentions() {
+        let ann = vec![MentionArg { user_id: "@ann:s".into(), name: "Ann".into() }];
+        match caption_edit(edit_content("hi **Ann**", None, None, &ann, &[])) {
+            EditedContent::MediaCaption { caption, formatted_caption, mentions } => {
+                assert_eq!(caption.as_deref(), Some("hi **Ann**"));
+                let html = formatted_caption.expect("formatted").body;
+                assert!(html.contains("<strong>") && html.contains("https://matrix.to/#/@ann:s"), "{html}");
+                assert!(mentions.expect("mentions").user_ids.iter().any(|u| u.as_str() == "@ann:s"));
+            }
+            other => panic!("not a caption edit: {other:?}"),
+        }
+    }
+
+    /// A caption edit keeps the file and its thumbnail, so the cached copy
+    /// is used again; a new file is fetched. Planted-bug: compare the
+    /// edit's top-level content (the fallback has no url: never cached).
+    #[test]
+    fn only_a_changed_file_is_fetched_again_after_an_edit() {
+        let original = json!({"content": {"msgtype": "m.image", "body": "a", "url": "mxc://s/1",
+                                           "info": {"thumbnail_url": "mxc://s/t"}}});
+        let caption = json!({"content": {"body": "* b", "m.new_content": {"msgtype": "m.image", "body": "b", "url": "mxc://s/1",
+                                                                          "info": {"thumbnail_url": "mxc://s/t"}}}});
+        let new_file = json!({"content": {"m.new_content": {"msgtype": "m.image", "body": "b", "url": "mxc://s/2",
+                                                            "info": {"thumbnail_url": "mxc://s/t"}}}});
+        assert!(same_media_after_edit(Some(&original), Some(&caption)));
+        assert!(!same_media_after_edit(Some(&original), Some(&new_file)));
+        assert!(!same_media_after_edit(Some(&original), None));
+        let encrypted = json!({"content": {"msgtype": "m.file", "body": "a", "file": {"url": "mxc://s/e"}}});
+        let enc_edit = json!({"content": {"m.new_content": {"msgtype": "m.file", "body": "b", "file": {"url": "mxc://s/e"}}}});
+        assert!(same_media_after_edit(Some(&encrypted), Some(&enc_edit)));
+    }
+
+    /// An exported chat's names: after the room, cleaned as a saved file's
+    /// name, cut short, numbered on; a hostile name cannot leave the folder
+    /// or hide its extension. Planted-bugs: use the room's name as given
+    /// (a "/" in it leads out of Documents); skip the numbering.
+    #[test]
+    fn chat_export_names_are_safe_and_numbered() {
+        let n = chat_export_names("Sailfish OS", "2026-11-30");
+        assert_eq!(n[0], "rustrx-chat-Sailfish-OS-2026-11-30.txt");
+        assert_eq!(n[1], "rustrx-chat-Sailfish-OS-2026-11-30-2.txt");
+        assert_eq!(n.len(), CHAT_EXPORT_FILES);
+        assert_eq!(chat_export_names("../../.local/x", "2026-11-30")[0], "rustrx-chat-.._.._.local_x-2026-11-30.txt");
+        assert_eq!(chat_export_names("evil\u{202E}txt.exe", "2026-11-30")[0], "rustrx-chat-eviltxt.exe-2026-11-30.txt");
+        assert_eq!(chat_export_names("...", "2026-11-30")[0], "rustrx-chat-2026-11-30.txt");
+        assert_eq!(chat_export_names("x", "../etc")[0], "rustrx-chat-x.txt");
+        let long = chat_export_names(&"y".repeat(500), "2026-11-30");
+        assert_eq!(long[0].len(), "rustrx-chat--2026-11-30.txt".len() + CHAT_EXPORT_NAME_CHARS);
+        assert!(n.iter().all(|f| !f.contains('/')));
+    }
+
+    /// An exported chat is readable by its owner only, and never replaces
+    /// a file. Planted-bug: write it with export_new_file's 0o666.
+    #[test]
+    fn an_exported_chat_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("rustrx-chat-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let names = chat_export_names("Room", "2026-11-30");
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let first = export_new_file_mode(&dir, &names, b"one", 0o600).unwrap();
+        let second = export_new_file_mode(&dir, &names, b"two", 0o600).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::metadata(&first).unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A sender's file name as saved (audit UC5).

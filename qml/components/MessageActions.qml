@@ -38,6 +38,10 @@ QtObject {
         case "edit":
             //% "Edit"
             return qsTrId("rustrx-me-edit")
+        case "history":
+            //: a message's menu, on an edited message: opens the list of its earlier versions
+            //% "Edit history"
+            return qsTrId("rustrx-me-edit-history")
         case "endpoll":
             //: a message's menu: ends one's own poll, no more votes count
             //% "End poll"
@@ -138,6 +142,10 @@ QtObject {
         case "emoji":
             core.command({ cmd: "add_user_emote", shortcode: emote.shortcode || "emoji", mxc: emote.mxc })
             done(from)
+            break
+        case "history":
+            core.command({ cmd: "edit_history", room_id: info.roomId, event_id: info.eventId })
+            open(Qt.resolvedUrl("../pages/EditHistoryPage.qml"), { eventId: info.eventId }, from)
             break
         case "source":
             core.command({ cmd: "event_source", room_id: info.roomId, event_id: info.eventId })

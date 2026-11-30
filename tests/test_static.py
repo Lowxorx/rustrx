@@ -1227,3 +1227,18 @@ def test_undisclosed_poll_hides_its_counts_until_it_ends():
     assert '(modelData.mine ? "✓ " : "") + modelData.text' in poll
     assert '"disclosed"' in read("src/TimelineModel.cpp")
     assert 'put(o, "disclosed", poll_disclosed(&r.kind));' in read("core/src/serialize.rs")
+
+
+def test_voice_messages_get_their_speed_toggle():
+    """The speed toggle shows on a voice message only: the core marks it
+    (`voice`), the model has the role, the delegate reads it and binds the
+    player's rate. Planted-bug: leave "voice" out of TimelineModel's role
+    names (the toggle never shows, nothing fails)."""
+    assert re.search(r'put\(o, "voice", true\)', read("core/src/serialize.rs"))
+    roles = read("src/TimelineModel.cpp")
+    names = roles[roles.index("const char *names[]"):]
+    assert '"voice"' in names[:names.index("};")]
+    deleg = read("qml/components/MessageDelegate.qml")
+    assert "model.voice === true" in deleg
+    assert re.search(r"playbackRate:\s*msg\.voice \? app\.voiceRate : 1", deleg)
+    assert re.search(r"property real voiceRate: 1", read("qml/harbour-rustrx.qml"))

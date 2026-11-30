@@ -158,6 +158,8 @@ pub(crate) enum Command {
     Report { room_id: String, event_id: String, reason: Option<String> },
     /// The event's JSON as received (and its latest edit): "event_source".
     EventSource { room_id: String, event_id: String },
+    /// A message's earlier versions, newest first: "edit_history".
+    EditHistory { room_id: String, event_id: String },
     /// marker: false sends the receipt only and leaves the fully-read
     /// marker (the unread line) until the messages were shown; event_id:
     /// read up to this message only (never backwards), else the whole room
@@ -327,6 +329,9 @@ pub(crate) enum Command {
     IdentityReset,
     ExportKeys { path: String, passphrase: String },
     ImportKeys { path: String, passphrase: String },
+    /// The chat's loaded part as the UI made it into text, as a new file in
+    /// `folder` named after the room and the day: "chat_exported".
+    ExportChat { folder: String, room_name: String, day: String, text: String },
 
     // --- account and devices ---
     Devices,
@@ -425,7 +430,7 @@ mod tests {
         "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
-        "poll_vote", "poll_start", "poll_end", "report", "event_source", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
+        "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
         "fetch_emote", "image_packs", "add_user_emote",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
@@ -441,7 +446,7 @@ mod tests {
         "verification_request_self", "verify_user", "verification_accept", "verification_start_sas",
         "verification_confirm", "verification_mismatch", "verification_cancel",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
-        "export_keys", "import_keys",
+        "export_keys", "import_keys", "export_chat",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
         "unignore_user", "storage_info", "clear_media",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
@@ -450,7 +455,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 185;
+    const REQUIRED_FIELDS: usize = 191;
 
 
     /// The names serde knows, from its own error for an unknown tag

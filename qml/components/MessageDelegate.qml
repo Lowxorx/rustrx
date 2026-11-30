@@ -111,6 +111,8 @@ ListItem {
         var sent = !failed && msg.eventId.length > 0
         var link = sent && canAct
         var emotes = sent ? emoteList() : []
+        // the body is the caption where there is one (the core's caption())
+        var hasCaption = !!(model.caption && model.caption.length)
         var info = {
             roomId: roomId, roomName: roomName, eventId: msg.eventId, rowId: model.id || "",
             sender: model.sender_name || model.sender || "", body: body,
@@ -124,7 +126,11 @@ ListItem {
             rows: {
                 reply: canAct && !failed && !cancellable ? 1 : 0,
                 thread: canAct && !failed && !inThread && !model.thread_root ? 1 : 0,
-                edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
+                // a text, or one's own picture's, video's or file's caption
+                edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice"
+                      || (sent && hasCaption && (msgType === "image" || msgType === "video" || msgType === "file" || msgType === "audio"))) ? 1 : 0,
+                // what it read before, for a message that shows "edited"
+                history: sent && model.edited === true ? 1 : 0,
                 // one's own poll while it is open
                 endpoll: own && sent && msgType === "poll" && !pollEnded ? 1 : 0,
                 // a text message's words, as Edit takes them
@@ -309,6 +315,9 @@ ListItem {
     // its player at the first tap, not as it scrolls in (audit MI5)
     property bool wantPlay
     property bool audioUsed
+    readonly property bool voice: msgType === "audio" && model.voice === true
+    // the next speed of the toggle: 1×, 1.5×, 2×, then 1× again
+    function nextVoiceRate() { app.voiceRate = app.voiceRate >= 2 ? 1 : app.voiceRate + 0.5 }
     readonly property var player: audioLoader.item
     readonly property bool playing: player !== null && player.playbackState === Audio.PlayingState
     Loader {
@@ -317,6 +326,9 @@ ListItem {
         sourceComponent: Audio {
             source: model.media_path && model.media_path.length ? "file://" + model.media_path : ""
             onSourceChanged: if (msg.wantPlay && source.toString().length) { msg.wantPlay = false; play() }
+            // a voice message at the chosen speed (Qt's player keeps the
+            // pitch, GStreamer's scaletempo)
+            playbackRate: msg.voice ? app.voiceRate : 1
         }
     }
 
@@ -651,9 +663,11 @@ ListItem {
                     // a thin bar marks a mention; plain bodies get their addresses linked
                     Row {
                         id: bodyRow
-                        // what goes before the text: the mention bar, a file's or a place's icon
+                        // what goes beside the text: the mention bar, a file's or a
+                        // place's icon, a voice message's speed
                         readonly property real lead: (mentionBar ? spacing + Tunables.barWidth : 0)
                                                      + (kindIcon.active ? spacing + kindIcon.width : 0)
+                                                     + (speedToggle.active ? spacing + speedToggle.width : 0)
                         visible: !isMedia
                         width: Math.min(body.implicitWidth + lead, innerMax)
                         spacing: Theme.paddingSmall
@@ -726,6 +740,29 @@ ListItem {
                                 if (htmlText.length) return spoilersShown.length ? spoilersShown : htmlText
                                 if (msgType === "text" || msgType === "notice") return model.body_html
                                 return model.body || ""
+                            }
+                        }
+                        // a voice message's speed, once its player is there:
+                        // a tap goes 1×, 1.5×, 2× (for every voice message
+                        // of this run); its taps are its own, not the row's
+                        Loader {
+                            id: speedToggle
+                            active: voice && audioUsed
+                            visible: active
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent: Component {
+                                MouseArea {
+                                    width: speedLabel.implicitWidth + 2 * Theme.paddingMedium
+                                    height: Math.max(speedLabel.implicitHeight, body.height)
+                                    onClicked: msg.nextVoiceRate()
+                                    Label {
+                                        id: speedLabel
+                                        anchors.centerIn: parent
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: parent.pressed ? Theme.highlightColor : dimColor
+                                        text: app.voiceRate + "×"
+                                    }
+                                }
                             }
                         }
                     }

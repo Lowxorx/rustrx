@@ -53,6 +53,8 @@ Page {
     }
 
     property string notifyMode: ""
+    // Export chat was accepted here: the notice of its file is this page's
+    property bool exportAsked
     // "Ring me in this room", kept on this device (the core's room_ring);
     // undefined until it is known
     property var ring
@@ -102,6 +104,13 @@ Page {
             if (roomId !== page.roomId) return
             //% "Upgraded: the room's members are asked to follow to the new one"
             Notices.show(qsTrId("rustrx-no-room-upgraded"), Notice.Long)
+        }
+        // the chat's export (Export chat) is in Documents
+        // (by the page that asked: every room page has one of these)
+        onChatExported: {
+            if (!page.exportAsked) return
+            page.exportAsked = false
+            Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
         onNotificationMode: if (roomId === page.roomId) page.notifyMode = mode
         onRoomRing: if (roomId === page.roomId) page.ring = ring
@@ -247,6 +256,24 @@ Page {
                     //% "Search in this room"
                     text: qsTrId("rustrx-bt-room-search")
                     onClicked: pageStack.push(Qt.resolvedUrl("RoomSearchPage.qml"), { roomId: roomId, roomName: info.name || "" })
+                }
+                // the loaded messages as text into Documents; the dialog
+                // says that only they go (the room's own timeline only)
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-document"
+                    iconSize: Theme.iconSizeMedium
+                    enabled: rustrx.openRoomId === roomId
+                    //: room page line: exports the chat's loaded messages as a text file
+                    //% "Export chat"
+                    text: qsTrId("rustrx-bt-export-chat")
+                    onClicked: {
+                        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+                        var d = pageStack.push(Qt.resolvedUrl("ExportChatDialog.qml"),
+                                               { roomName: info.name || "", atStart: !!r && r.atStart })
+                        d.accepted.connect(function () { page.exportAsked = true })
+                    }
                 }
                 // the composer's push-up menu holds its four entries
                 LinkRow {

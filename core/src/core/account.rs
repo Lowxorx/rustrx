@@ -289,7 +289,7 @@ fn kept_retention_policy(p: matrix_sdk::media::MediaRetentionPolicy) -> matrix_s
 const KEY_EXPORT_NAMES: usize = 99;
 
 /// `name`, then `stem-2.ext` up to `stem-<count>.ext`.
-fn numbered_names(name: &str, count: usize) -> Vec<String> {
+pub(crate) fn numbered_names(name: &str, count: usize) -> Vec<String> {
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),

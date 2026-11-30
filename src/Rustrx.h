@@ -634,6 +634,11 @@ signals:
     void callEnded(const QString &roomId);
     // a message's source: its JSON as received, and its latest edit's
     void eventSource(const QString &eventId, const QString &json, const QString &edit);
+    // a message's versions, newest first ({ts, body} or {ts, utd}); more:
+    // older edits were left out
+    void editHistory(const QString &eventId, const QVariantList &versions, bool more);
+    // an exported chat's file
+    void chatExported(const QString &path);
     // sizes in bytes: store, media_files, and the SDK's per-store sizes
     void storageInfo(const QVariantMap &info);
     // a notification was tapped: show this room

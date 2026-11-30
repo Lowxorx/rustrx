@@ -6,7 +6,7 @@
 // the entries above it are in the long-press menu, those below it on the
 // More… page (MessageActionsPage). Stored in dconf as the keys joined by
 // commas, "" for this default (so a later default reaches those who kept it).
-var defaults = ["reply", "thread", "edit", "endpoll", "copy", "save", "more",
+var defaults = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "more",
                 "quote", "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
 
 // a stored order made whole: unknown and repeated keys go, missing ones

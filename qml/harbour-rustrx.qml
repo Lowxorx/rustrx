@@ -252,6 +252,9 @@ ApplicationWindow {
     // an edit not yet saved when its room or thread was left: it comes back
     // on the next visit (this run only), by account, room and thread
     property var editDrafts: ({})
+    // voice messages play at this speed (1, 1.5 or 2), the toggle on their
+    // player; for this run, all of them
+    property real voiceRate: 1
     // the other servers whose room directories were searched (JoinPage),
     // for this run of the app only: which servers one looks at stays off disk
     property var directoryServers: []
@@ -660,7 +663,7 @@ ApplicationWindow {
             // the pages that sent these show their errors in place: settings
             // (recovery), keys, message source, devices, the login's server
             if (["recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
-                 "export_keys", "import_keys", "event_source", "devices", "probe_server",
+                 "export_keys", "import_keys", "event_source", "edit_history", "devices", "probe_server",
                  "join_by_id_or_alias", "knock", "room_preview", "search_rooms",
                  // who reacted: the ids stand in for the names
                  "member_names",
@@ -743,6 +746,10 @@ ApplicationWindow {
         // the pages that show their errors in place, through friendlyError
         //% "Loading the message source"
         case "event_source": return qsTrId("rustrx-la-act-source")
+        //% "Loading the edit history"
+        case "edit_history": return qsTrId("rustrx-la-act-edit-history")
+        //% "Exporting the chat"
+        case "export_chat": return qsTrId("rustrx-la-act-export-chat")
         //% "Asking to join"
         case "knock": return qsTrId("rustrx-la-act-knock")
         //% "Looking up the room"

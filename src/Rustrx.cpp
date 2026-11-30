@@ -1684,6 +1684,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit callEnded(ev.value("room_id").toString());
     } else if (type == QLatin1String("event_source")) {
         emit eventSource(ev.value("event_id").toString(), ev.value("json").toString(), ev.value("edit").toString());
+    } else if (type == QLatin1String("edit_history")) {
+        emit editHistory(ev.value("event_id").toString(), ev.value("versions").toList(), ev.value("more").toBool());
+    } else if (type == QLatin1String("chat_exported")) {
+        emit chatExported(ev.value("path").toString());
     }
 }
 

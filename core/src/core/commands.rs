@@ -146,6 +146,7 @@ impl Core {
             PollEnd { room_id, event_id } => self.poll_end(&room_id, &event_id).await,
             Report { room_id, event_id, reason } => self.report(&room_id, &event_id, given(&reason)).await,
             EventSource { room_id, event_id } => self.event_source(&room_id, &event_id).await,
+            EditHistory { room_id, event_id } => self.edit_history(&room_id, &event_id).await,
             MarkRead { room_id, private, marker, event_id } => {
                 // a receipt lost on a weak network left the count standing
                 let (private, marker, event_id) = (private.unwrap_or(false), marker.unwrap_or(true), given(&event_id));
@@ -237,6 +238,7 @@ impl Core {
             IdentityReset => self.identity_reset().await,
             ExportKeys { path, passphrase } => self.export_keys(path, &passphrase).await,
             ImportKeys { path, passphrase } => self.import_keys(path, &passphrase).await,
+            ExportChat { folder, room_name, day, text } => self.export_chat(folder, &room_name, &day, text).await,
 
             // --- account and devices (account.rs, sync.rs) ---
             Devices => self.devices().await,

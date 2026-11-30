@@ -65,7 +65,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?` | `timeline` |
 | `react` | `room_id`, `event_id`, `key` (toggles; on a state row of the open room too: sent to the room, or our own reaction there redacted) | `timeline` |
 | `redact` | `room_id`, `event_id?` or `txn_id?` (discards a local echo), `reason?` | `timeline` |
-| `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode) | `timeline` |
+| `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode; a sent picture, video, audio or file gets the body as its new caption, its file staying as it is) | `timeline` |
 | `forward` | `room_id`, `event_id` (a message of this account), `to_room` (a joined room of the same account) | `forwarded`; the content as it reads now (its latest edit), without reply, thread or mentions; a file's or picture's address and key travel in it, nothing is uploaded again, except from an encrypted room into an unencrypted one: a file, picture, video, audio or sticker that carries its key is uploaded anew unencrypted (`forward_copy`), and a location goes without its map picture, so no key enters that room; polls, live locations, removed and unreadable messages are refused (`error`) |
 | `poll_vote` | `room_id`, `event_id`, `answers` (answer ids) | `timeline` |
 | `poll_start` | `room_id`, `question`, `answers` (texts; trimmed, empty ones left out, 2 to 20), `multiple` (each voter may pick up to all answers, else one), `disclosed` (votes shown while open, else once ended) | `timeline` (through the send queue, a local echo first); `error` for fewer than two answers or more than 20, or no question |
@@ -89,6 +89,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `knock_seen` | `room_id`, `user_ids` | `knock_requests` |
 | `add_user_emote` | `shortcode`, `mxc` | `emote_added` |
 | `event_source` | `room_id`, `event_id` | `event_source` |
+| `edit_history` | `room_id`, `event_id` (a loaded message) | `edit_history`; the edits are asked of the server (relations of type `m.replace`, up to 10 pages of 50) |
 | `thread_list` | `room_id` | `thread_list` (live until `close_thread_list`) |
 | `close_thread_list` | | |
 | `mark_thread_read` | `private?` (a private receipt; the open thread) | |
@@ -128,6 +129,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `recovery_enable`, `recovery_reset` | | `recovery_key` |
 | `identity_reset` | | `identity_reset_approval` and `open_url` (where the server asks for approval in the browser), then `recovery_key` |
 | `export_keys` / `import_keys` | `path`, `passphrase` | `keys_exported` / `keys_imported` |
+| `export_chat` | `folder` (Documents), `room_name`, `day` (YYYY-MM-DD), `text` (the UI's transcript of the loaded messages) | `chat_exported`; a new file `rustrx-chat-<room>-<day>.txt` (the name cleaned as a saved file's, cut to 60 characters; `-2`, `-3`, ... when a file has it), mode 0600, never through a link |
 
 ### Account and devices
 | cmd | fields | answered by |
@@ -261,6 +263,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `room_link` | `room_id`, `link` (matrix.to with via) |
 | `knock_requests` | `room_id`, `room_name`, `is_space`, `requests` (`event_id`, `user_id`, `name`, `reason`, `ts`, `seen`), for rooms and spaces with the knock join rule where we may invite |
 | `event_source` | `event_id`, `json` (as received), `edit` (its latest edit, or null) |
+| `edit_history` | `event_id`, `versions` (newest first, the message as sent last: `{ts, body}`, the body of a picture, video or file its caption or else its file name; `{ts, utd: true}` for an edit not decrypted; only the sender's own replacements of this event, removed ones left out), `more` (older edits than the pages asked were left out) |
+| `chat_exported` | `path` |
 | `identity_reset_approval` | `url` (the account service's approval page) |
 | `pusher_set` | `endpoint` |
 | `pusher_checked` | `endpoint`, `present` (the homeserver still has our pusher) |
@@ -336,7 +340,8 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`), `image`, `video`, `audio`, `file`
-(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters),
+(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters; an `audio`
+recorded as a voice message `voice`: true),
 `sticker`, `location` (`geo_uri`), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
 `membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).

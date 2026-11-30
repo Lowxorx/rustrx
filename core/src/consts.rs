@@ -114,6 +114,12 @@ pub(crate) const SEARCH_USERS_LIMIT: u64 = 10;
 pub(crate) const PREVIEW_CHARS: usize = 400;
 /// A message body up to this many bytes names an exported file.
 pub(crate) const MAX_FILENAME_FROM_BODY: usize = 200;
+/// Edits of one message asked per page for its edit history, and the
+/// pages at most (the page then says that older ones were left out).
+pub(crate) const EDIT_HISTORY_PAGE: u32 = 50;
+pub(crate) const EDIT_HISTORY_PAGES: u32 = 10;
+/// Characters of a room's name in an exported chat's file name.
+pub(crate) const CHAT_EXPORT_NAME_CHARS: usize = 60;
 
 // Picture sizes (pixels, square thumbnails asked from the server)
 

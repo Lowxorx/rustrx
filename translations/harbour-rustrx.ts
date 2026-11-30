@@ -4017,5 +4017,47 @@
         <extracomment>a message&apos;s menu: puts the message into the text field as a quote</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-edit-history">
+        <source>Edit history</source>
+        <extracomment>a message&apos;s menu, on an edited message: opens the list of its earlier versions</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-edit-history">
+        <source>Edit history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-edit-history-more">
+        <source>Older edits are left out.</source>
+        <extracomment>edit history: the message has more edits than the page lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-edit-history">
+        <source>Loading the edit history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-export-chat">
+        <source>Exporting the chat</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-export-chat">
+        <source>Export chat</source>
+        <extracomment>room page line: exports the chat&apos;s loaded messages as a text file</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-export-chat-accept">
+        <source>Export</source>
+        <extracomment>the accept button of the dialog that exports a chat as a text file</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-chat-whole">
+        <source>The whole chat is loaded and goes into the file, as plain text in Documents.</source>
+        <extracomment>export chat: the chat is loaded back to its first message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-chat-loaded">
+        <source>Only the messages loaded in the chat go into the file, from %1 on, as plain text in Documents. For older ones, scroll back in the chat first.</source>
+        <extracomment>export chat: %1 the day of the oldest loaded message, as the locale writes a long date</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

@@ -567,6 +567,10 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
             put(o, "type", "audio");
             // the text sent with it, when the body is not just the file name
             put(o, "caption", c.caption());
+            // recorded as a voice message (its player has a speed toggle)
+            if c.voice.is_some() {
+                put(o, "voice", true);
+            }
             if let Some(i) = &c.info {
                 put(o, "mime", i.mimetype.clone());
                 put(o, "size", i.size.map(u64::from));

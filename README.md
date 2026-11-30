@@ -73,7 +73,8 @@ and a message's long-press menu can be put in your own order.
 - Rooms, People, Favs and Spaces as tabs, paged the way Jolla's Settings
   are, or, if you prefer, one "Chats" list with or without the Favs and
   Spaces tabs.
-  Invitations sit on top. Rows show the avatar with the unread count as a
+  Invitations sit on top; their long-press menu has Decline and "Decline
+  and block", which also ignores the person who sent it. Rows show the avatar with the unread count as a
   badge that grows to the full count, with an "@" at its end while a
   mention is unread, one to three lines of the last
   message, its age, a star for favourites, and in front of the message a
@@ -101,22 +102,34 @@ and a message's long-press menu can be put in your own order.
   away an answer), locations and state events. "Search in this room" on
   the room's page filters the loaded messages by text, sender name or user
   ID, encrypted rooms too, and loads older ones on request; a tap goes to
-  the message in the chat. A long press on a reaction shows who
+  the message in the chat. A poll whose votes show only at the end hides
+  its counts until then; your own vote still shows. A long press on a reaction shows who
   reacted, each reaction with its people; on a message, the reactions row
   and the entries above the menu's More… line, as many as the chat's
-  height has room for (by default Reply, Reply in thread, Edit, Copy text
-  and Save, where the message has them); the rest are on the "More…" page.
+  height has room for (by default Reply, Reply in thread, Edit, Edit
+  history, End poll, Copy text and Save, where the message has them); the rest are on the "More…" page.
   Settings > App > Behaviour > "Longpress option order" puts the entries
   and the More… line in your own order by dragging them. The entries:
   reply, reply in thread, quote (the message into the text field as a
-  "> " quote), edit and remove your own messages, end your own
+  "> Sender: text" quote), edit and remove your own messages (a picture's,
+  video's, file's or audio's caption too, keeping the file), the edit
+  history of an edited message (its versions, newest first), end your own
   poll, copy the text
   (a caption too), save to Downloads, select text, copy a link, forward to
   another room, add a custom emoji, view the source, pin, report, and
   cancel a running upload. A message that did not go out says so in red; a
   tap sends it again, and one that could not be encrypted because the
   server did not answer says that. A double tap on a message replies. GIFs
-  move while on screen (Settings > App > Behaviour: play, loop). Messages sit in bubbles, without avatars:
+  move while on screen (Settings > App > Behaviour: play, loop). Pictures
+  and videos show a blurred preview (blurhash) while they load, where the
+  message carries one. Voice messages play at 1x, 1.5x or 2x, a toggle
+  on the player after the first tap. Room changes read as words ("Roles
+  and permissions changed", "Who can join changed") and profile changes
+  name the person ("Anna changed their picture"); Settings > App >
+  Behaviour > "Hide joins, leaves and changes" keeps joins, leaves,
+  invitations, members' new names and pictures and changes of the room's
+  name, picture and topic out of the chat, while removals and bans still
+  show. Messages sit in bubbles, without avatars:
   the sender's name is inside. The header shows the room's picture and who
   is typing, "read by ..." shows read receipts. Drafts are kept per room
   and per thread, and an unsaved edit comes back when the room is opened
@@ -161,33 +174,50 @@ and a message's long-press menu can be put in your own order.
 - Emoji as Twemoji pictures; an emoji picker in the keyboard's place
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
-  emoji" for one you see; reactions with any text. ":" and a name in the
-  message field offers matching emoji, "#" offers your rooms to link.
-- Slash commands: "/" at the start of the message lists those that match,
-  each with what it does, only those your power level in the room allows:
-  /ban, /deop, /ignore, /invite, /join, /kick, /leave (after a countdown),
+  emoji" for one you see; reactions with any text. ":" and a few letters
+  in the message field offers matching emoji, your custom emoji first,
+  also while word prediction is still composing the word; "#" offers
+  your rooms to link.
+- Slash commands: "/" at the start of the message lists every one that
+  matches, each with a line on what it does, in a suggestion list up to
+  seven rows high that scrolls beyond; only those your power level in the
+  room allows show, and the list follows a changed role at once:
+  /ban, /deop, /ignore, /invite, /join, /kick, /leave,
   /lenny, /me, /msg, /nick, /op, /plain, /react (while replying),
-  /roomname, /shrug, /spoiler, /tableflip, /topic, /unban, /unignore. A
-  person is a Matrix ID or a name picked with "@"; "//" sends a "/". A
-  message with @room in a group asks first with a countdown, where you
-  may notify the whole room.
+  /roomname, /shrug, /spoiler, /tableflip, /topic, /unban, /unignore;
+  /leave and /ignore run after a countdown. A person is a Matrix ID or a
+  name picked with "@"; "//" sends a "/". A message with @room in a
+  group, where you may notify the whole room, goes after a countdown
+  ("Notifying everyone in the room"), so you can still stop it.
+- A hardware keyboard: Settings > App > Behaviour > "Send with a hardware
+  keyboard" makes Enter send while the slide-out keyboard is open
+  (Shift+Enter is then a new line), or Ctrl+Enter send; Off by default.
+  Up in an empty message field edits your last message.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
   a picture, video or file, or record a voice message (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,
   and a pause leaves no gap in the file. Pictures go out upright and scaled
-  down, with the composer text as caption, and show in the room at once
-  with their upload progress. Videos can go smaller, as WebM (Settings >
+  down, with the composer text as caption and a blurhash for the others'
+  preview, and show in the room at once with their upload progress. Videos can go smaller, as WebM (Settings >
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
   with pinch zoom and saving to Downloads.
 - The share sheet: "Send to a room" from the gallery, the browser and other
   apps, with a look at where it goes and what is sent before it goes.
   `matrix:` and matrix.to links open in Rustrx; a room link from another
-  app waits for "Look up" before the server is asked.
+  app waits for "Look up" before the server is asked, and a room opened
+  from another app's link sends no read receipt until you touch or scroll
+  it.
 - A page for each room: its picture (moderators can change it, with a
   photo or from the gallery), name, topic, address, encryption, favourite,
   low priority, members, invite, its own notification level and "Ring me
-  in this room". Its pulley starts with Call; leaving the room or space is
+  in this room", "Search in this room", "Export chat" (the loaded chat as
+  plain text into Documents), "Create a poll", "My name in this room" and
+  "My picture in this room" (for that room only), and "Delete my
+  messages" (off, or after 1 day, 1 week or 1 month: your own messages
+  there once they are that old, while Rustrx runs). People you invite can
+  read the room's earlier encrypted messages where its history is shared.
+  Its pulley starts with Call; leaving the room or space is
   a button at the end of the page. Moderation as the room's power levels
   allow: roles, muting, removing, banning (from a whole space too),
   revoking invitations, removing someone's recent messages, who may do
@@ -196,13 +226,17 @@ and a message's long-press menu can be put in your own order.
   joins their room (Settings > App > Notifications).
 - Danger Zone: what cannot be undone sits under its own header at the end
   of a page, apart from the rest. Leaving a room or space on the room's
-  page, Log out now on the Account tab, resetting encryption and a new
+  page, Log out now and Deactivate account on the Account tab, resetting encryption and a new
   recovery key on Settings > Account > Encryption, and lowering your own
   role on your own page in a room. Logging out without the recovery key on
   the phone asks first and offers to set the key up.
 - Notifications per room, updated in place, with the sender's picture,
   opening the room on a tap, and one for each new invitation; also while
   Rustrx is open, except for the room in front.
+- The account's notification rules, kept on the server so every app of the
+  account follows them, in Settings > App > Notifications: the default for
+  direct chats and for groups, @room mentions, invitations, calls, and
+  Keywords, words that notify you like a mention.
 - Notifications with Rustrx closed, one choice in Settings > App >
   Notifications > "When Rustrx is closed": push through UnifiedPush
   (Foghorn from OpenRepos as the distributor; the homeserver pushes through
@@ -222,19 +256,25 @@ and a message's long-press menu can be put in your own order.
   picture and display name, a security ring that turns green once the
   store is encrypted, the device verified, a recovery key set and the
   other devices verified, with each gap named; Encryption and the
-  logged-in Devices (renamed with a long press), Link a new device, classic sync, the debug log, and
-  Log out now under Danger Zone. Privacy: read receipts,
+  logged-in Devices (renamed from a long press, this phone marked "This
+  phone" on a line under its name), Link a new device; Account
+  management with Change password (or the account service's page) and
+  Manage account; classic sync, the debug log, and Log out now and
+  Deactivate account (with the password, after which the phone forgets
+  the account, or on the account service's page) under Danger Zone. Privacy: read receipts,
   typing, showing as online (off by default), what pictures and videos
   leave without (nothing, the location, or all metadata but which way up
   they are, the default; JPEG, PNG and MP4), calls only through a relay
   (on by default), message text and chat names (and who calls) outside
   Rustrx, invitations from strangers, ignored users; these live in
   Rustrx's own settings file. App: notifications (with Rustrx closed,
-  Reply and emoji in notifications, joins to your rooms), appearance
+  Reply and emoji in notifications, joins to your rooms, the account's
+  rules on the server and Keywords), appearance
   (avatar corners from square to round, the Favs' glow, preview lines, the
   tabs, all accounts in one list and their colours), behaviour (reopen the
-  last chat, lock to portrait, smaller pictures and videos, GIFs, Force
-  Call UI in front on incoming calls, Longpress option order), storage.
+  last chat, lock to portrait, smaller pictures and videos, GIFs, hide
+  joins, leaves and changes, Force Call UI in front on incoming calls,
+  the hardware keyboard's send key, Longpress option order), storage.
   About, with the credits. Portrait and landscape, or locked to portrait.
 - The local store (messages and keys) is encrypted with a key kept in
   sailfish-secrets where that works. On community ports without it Rustrx
@@ -254,6 +294,136 @@ and a message's long-press menu can be put in your own order.
   Call's own warnings, with query strings and long ids cut out.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.8.6 tackled
+
+A comparison with Element X, Element Web, nheko, FluffyChat, Fractal and
+Cinny, and the gaps found there that are small but missed every day.
+
+Chats:
+
+- "Search in this room" on the room's page: filters the loaded chat by
+  text, sender name or user ID, also in encrypted rooms, and loads older
+  messages on request. A tap goes to the message.
+- A long press on a reaction shows who reacted, each reaction with its
+  people.
+- Polls: "Create a poll" on the room's page (a question, two to twenty
+  answers, one or several choices, votes shown while open or only at the
+  end) and "End poll" for your own. A vote on a multiple-choice poll adds
+  or removes one answer instead of replacing the vote. A poll whose votes
+  show only at the end hides its counts until then; your own vote still
+  shows.
+- "Quote" (below More… by default) puts "> Sender: text" into the message
+  field.
+- "Edit history" on an edited message: its versions, newest first.
+- Edit changes the caption of a picture, video, file or audio message and
+  keeps the file.
+- Voice messages play at 1x, 1.5x or 2x, a toggle on the player after the
+  first tap.
+- "Export chat" on the room's page: the loaded chat as plain text into
+  Documents.
+- Pictures and videos show a blurred preview (blurhash) while they load,
+  and the ones Rustrx sends carry one.
+- Settings > App > Behaviour > "Hide joins, leaves and changes". Removals
+  and bans still show.
+- Room changes read as words ("Roles and permissions changed", "Who can
+  join changed") in the chat, Select text and Export chat, and profile
+  changes name the person ("Anna changed their name to Bo"), with the
+  user ID only beside a shared name.
+
+Composer:
+
+- "/" lists the matching commands with a line each as you type, now 21 of
+  them. New: /ban, /deop, /ignore, /kick, /leave, /lenny, /msg, /op,
+  /roomname, /spoiler, /tableflip, /unban, /unignore. Commands your role
+  does not allow are hidden and refused, the list follows a changed role
+  at once, and /leave and /ignore run after a countdown.
+- The suggestion list is up to seven rows high and scrolls beyond, so "/"
+  shows every matching command, not only five.
+- ":" and a few letters suggests emoji, your custom emoji first; "#"
+  suggests rooms and links them.
+- A message with @room in a group, where you may notify the room, goes
+  after a countdown ("Notifying everyone in the room"), so you can still
+  stop it.
+- With a hardware keyboard, Settings > App > Behaviour > "Send with a
+  hardware keyboard" sets the send key (Off, Enter while the slide-out
+  keyboard is open, or Ctrl+Enter), and Up in an empty message field
+  edits your last message.
+
+Rooms:
+
+- "Mark as unread" in a room's long-press menu (a badge without a number
+  until you read it), and "Mark all as read" in the room list's pulley.
+- Searching other servers' room directories: the join page's "Directory"
+  takes another server, and a typed name that is no server name is
+  refused instead of searching your own.
+- An invitation's menu has "Decline and block", which also ignores the
+  person who sent it.
+- "My name in this room" and "My picture in this room" on the room's page,
+  for that room only.
+- "Delete my messages" on the room's page: off, or after 1 day, 1 week or
+  1 month, your own messages there once they are that old, while Rustrx
+  runs.
+- People you invite can read the room's earlier encrypted messages where
+  its history is shared.
+
+Notifications:
+
+- Settings > App > Notifications holds your account's rules on the
+  server: the default for direct chats and for groups, @room mentions,
+  invitations, calls, and Keywords.
+
+Account:
+
+- Devices can be renamed (Settings > Account > Devices, from a long
+  press). This phone shows "This phone" on a line of its own under its
+  name.
+- Account management on the Account tab: "Change password" (or the
+  account service's page where the server has one) and "Manage account".
+  "Deactivate account" sits under Danger Zone and takes the password,
+  after which the phone forgets the account.
+
+Calls:
+
+- Element Call joins only after you tap Call on the first-call notice.
+  Before, it could join, and ring the other side in a direct chat, while
+  the notice was still open.
+
+Security, the open items of our own audit, done or decided (the record in
+[docs/audits](docs/audits/README.md) is updated):
+
+- A room opened from another app's `matrix:` or matrix.to link sends no
+  read receipt until you touch or scroll it, also when it was open
+  already. Notification taps and rooms opened in Rustrx read as before.
+- A browser login that comes back with an error (which another app on
+  the phone can send) shows "The login in the browser was interrupted.
+  Please try again."; the raw error goes to the log only.
+- The message HTML cleaning handles bare ampersands and entities in
+  attributes, reads attributes in one pass, and removes nested reply
+  fallbacks in linear time.
+- With the debug log off, only warnings reach the system journal; log and
+  voice files are private to Rustrx.
+- A crash note in the log names the place and the first 40 characters,
+  the full text only with `RUSTRX_LOG`.
+- The core deletes an uploaded file only from its own outgoing folder.
+- The event callback is guarded, and an event that cannot be read is
+  dropped.
+- The push gateway is decided only by a real answer from the server; no
+  answer is tried again, then guessed and asked again at the next login.
+- The test hooks' password login and add-account need the test setup's
+  token.
+- Sender pictures unused for 30 days are swept from the cache.
+- A dependency check (cargo-deny) runs nightly; curve25519-dalek 5.1.0.
+
+Speed:
+
+- The core is built with a release profile (opt-level 3, one codegen
+  unit, thin LTO). On the Jolla C2 the library went from 84.9 to 57.9 MB,
+  the memory in use from 45 to 34 MB, and a cold start reaches sync in
+  340 ms instead of 460 ms.
+- The performance audit's other open items: some measured and left as
+  they are, ten found fixed already, a few still open; its record is
+  updated.
 
 ## What 0.8.5 tackled
 
@@ -465,7 +635,7 @@ when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.5. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.8.6. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
@@ -476,8 +646,8 @@ without one.
 
 The road from here: the 0.8.x releases carry the audits (the first UI
 audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
-after them the polish and fixes for what users report, as in 0.8.3 and
-0.8.5. 0.9 then fixes only what users report, and 1.0 comes after
+after them the polish and fixes for what users report, as in 0.8.3, 0.8.5 and
+0.8.6. 0.9 then fixes only what users report, and 1.0 comes after
 some quiet weeks of 0.9.
 
 ## Install

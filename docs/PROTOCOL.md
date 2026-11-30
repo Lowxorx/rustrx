@@ -51,7 +51,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### The open room
 | cmd | fields | answered by |
 |---|---|---|
-| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay) | `draft`, then `timeline` (repeatedly), `typing` |
+| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay) | `draft`, then `timeline` (repeatedly), `typing`; `room_settings` again whenever a power levels event of the room comes in |
 | `save_draft` | `room_id`, `text` ("" removes it; kept in the encrypted store), `thread_root?` (a thread's draft) | |
 | `close_room` | | |
 | `paginate_back` | `room_id`, `count?` (30) | `paginated` |
@@ -158,7 +158,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 
 | Command | Fields | Answer |
 |---|---|---|
-| `room_settings` | `room_id` | `room_settings` |
+| `room_settings` | `room_id` | `room_settings` (also unasked for the open room, after a power levels event there) |
 | `set_user_level` | `room_id`, `user_id`, `level` (0 member, 50 moderator, 100 admin) | `user_info`, `room_settings` |
 | `set_level` | `room_id`, `permission` (`users_default`, `events_default`, `state_default`, `invite`, `kick`, `ban`, `redact`, `notify_room`, or an event type like `m.room.name`), `level` | `room_settings` |
 | `set_history_visibility` | `room_id`, `value` (`world_readable`, `shared`, `invited`, `joined`) | `room_settings` |

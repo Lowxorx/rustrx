@@ -432,6 +432,30 @@ impl Core {
         let (replies, resync) = (reactions.replies.clone(), reactions.resync.clone());
         let items = self.stream_timeline(&room, &timeline, &own, emit, || {}, self.threads_read.subscribe(),
                                           Some(reactions), replies, resync);
+        // what one may here, sent again when the room's power levels change
+        // (another's change of our role): the "/" list and the rows' Remove
+        // and Pin ask app.roomMay, which the page asks for only when it opens
+        let settings_due = Arc::new(tokio::sync::Notify::new());
+        let _levels_guard = {
+            let due = settings_due.clone();
+            let handle = room.add_event_handler(move |raw: matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncStateEvent>| {
+                let due = due.clone();
+                async move {
+                    if changes_room_settings(raw.get_field::<String>("type").ok().flatten().as_deref()) {
+                        due.notify_one();
+                    }
+                }
+            });
+            room.client().event_handler_drop_guard(handle)
+        };
+        let settings = async {
+            loop {
+                settings_due.notified().await;
+                if let Err(e) = self.room_settings(room_id.as_str()).await {
+                    tracing::info!("room settings: not sent again: {e}");
+                }
+            }
+        };
         // the guard keeps the typing handler registered while this task lives
         let (_typing_guard, mut typing) = room.subscribe_to_typing_notifications();
         let typing = async {
@@ -452,6 +476,7 @@ impl Core {
         tokio::select! {
             _ = items => {}
             _ = typing => {}
+            _ = settings => {}
         }
     }
 
@@ -1573,6 +1598,12 @@ pub(crate) fn hidden_change(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent)
     }
 }
 
+/// A state event of the open room after which `room_settings` is sent
+/// again: the power levels, which hold what one may there.
+fn changes_room_settings(kind: Option<&str>) -> bool {
+    kind == Some("m.room.power_levels")
+}
+
 /// The first page of a room opened: enough to reach the unread line
 /// (`unread` messages back, state rows and dates among them), within reason.
 fn first_page(unread: u64) -> u16 {
@@ -2177,6 +2208,18 @@ mod tests {
             "content": { "msgtype": "m.text", "body": "hi" },
         })).unwrap();
         assert!(!hidden_change(&text));
+    }
+
+    /// A power levels event in the open room sends room_settings again
+    /// (the "/" list kept /ban after a role change until the room was
+    /// opened anew), other state does not. Planted-bug: match on
+    /// `contains("power")`, or on m.room.member.
+    #[test]
+    fn power_levels_send_room_settings_again() {
+        assert!(changes_room_settings(Some("m.room.power_levels")));
+        for kind in [Some("m.room.member"), Some("m.room.topic"), Some("m.room.power_levels_x"), Some("power_levels"), None] {
+            assert!(!changes_room_settings(kind), "{kind:?}");
+        }
     }
 
     /// Only JPEG, PNG, GIF and WebP by their bytes are drawn (audit UC2).

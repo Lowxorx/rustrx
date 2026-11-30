@@ -38,6 +38,9 @@ CASES = [
     (ev(sender_name=None, body="hi"), "[14:02] @a:b.org: hi"),
     (ev(type="emote", body="waves"), "[14:02] * Ada waves"),
     (ev(type="membership", body="Ada joined"), "[14:02] * Ada joined"),
+    # a state row in the chat's words, as the core sends its body
+    (ev(type="state", body="Roles and permissions changed"), "[14:02] * Roles and permissions changed"),
+    (ev(type="state", body="Ada changed their name to Bo"), "[14:02] * Ada changed their name to Bo"),
     (ev(type="redacted"), "[14:02] Ada: [removed]"),
     (ev(type="utd"), "[14:02] Ada: [not decrypted]"),
     (ev(type="image", body="cat.jpg", filename="cat.jpg"), "[14:02] Ada: [image: cat.jpg]"),

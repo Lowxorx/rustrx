@@ -479,6 +479,52 @@ fn membership_text(change: Option<MembershipChange>) -> &'static str {
     }
 }
 
+/// A member's profile change as a line: who, by the name they had before
+/// a rename (else the one they have now; their id where there is none; with the id after a name
+/// another member has too, audit UC7), and what changed when it is one
+/// thing. `name`: the display name before and after, when it changed.
+fn profile_change_text(user: &UserId, name: Option<(Option<&str>, Option<&str>)>, picture: bool,
+                       current: Option<&str>, ambiguous: bool) -> String {
+    // on a rename the name before, none if there was none (the new one
+    // would read "Bo changed their name to Bo")
+    let shown = match name {
+        Some((old, _)) => old,
+        None => current,
+    };
+    let who = match shown {
+        Some(n) => shown_name(n, user, ambiguous),
+        None => user.to_string(),
+    };
+    match (name, picture) {
+        (Some((_, Some(new))), false) => format!("{who} changed their name to {new}"),
+        (None, true) => format!("{who} changed their picture"),
+        _ => format!("{who} changed their profile"),
+    }
+}
+
+/// A room state change as a line, in the words of the room's settings;
+/// a type the app has no words for is named as it is.
+fn state_text(kind: &str) -> String {
+    match kind {
+        "m.room.name" => "Room renamed",
+        "m.room.topic" => "Topic changed",
+        "m.room.avatar" => "Picture changed",
+        "m.room.power_levels" => "Roles and permissions changed",
+        "m.room.join_rules" => "Who can join changed",
+        "m.room.history_visibility" => "Who can read the history changed",
+        "m.room.guest_access" => "Guest access changed",
+        "m.room.canonical_alias" | "m.room.aliases" => "Addresses changed",
+        "m.room.server_acl" => "Server access changed",
+        "m.room.encryption" => "Encryption turned on",
+        "m.room.tombstone" => "Room upgraded",
+        "m.room.pinned_events" => "Pinned messages changed",
+        "m.room.create" => "Room created",
+        "m.space.child" => "The space's rooms changed",
+        _ => return format!("{kind} changed"),
+    }
+    .to_owned()
+}
+
 fn put(o: &mut Map<String, Value>, k: &str, v: impl Into<Value>) {
     o.insert(k.to_string(), v.into());
 }
@@ -613,7 +659,8 @@ pub(crate) fn reaction_json<'a>(key: &str, senders: impl Iterator<Item = &'a str
     json!({"key": key, "count": ids.len(), "me": ids.contains(&own), "senders": ids})
 }
 
-fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: &UserId) {
+/// `sender`: the sender's display name and whether another member has it too.
+fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: &UserId, sender: (Option<&str>, bool)) {
     match content {
         TimelineItemContent::MsgLike(m) => {
             let reactions: Vec<Value> = m
@@ -730,11 +777,13 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: 
         }
         TimelineItemContent::ProfileChange(p) => {
             put(o, "type", "state");
-            put(o, "body", format!("{} changed their profile", p.user_id()));
+            let name = p.displayname_change().map(|c| (c.old.as_deref(), c.new.as_deref()));
+            let text = profile_change_text(p.user_id(), name, p.avatar_url_change().is_some(), sender.0, sender.1);
+            put(o, "body", text);
         }
         TimelineItemContent::OtherState(s) => {
             put(o, "type", "state");
-            put(o, "body", format!("{} changed", s.content().event_type()));
+            put(o, "body", state_text(&s.content().event_type().to_string()));
         }
         TimelineItemContent::FailedToParseMessageLike { .. }
         | TimelineItemContent::FailedToParseState { .. } => {
@@ -816,7 +865,11 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                     _ => "sent",
                 },
             );
-            content_json(&mut o, e.content(), own);
+            let sender = match e.sender_profile() {
+                TimelineDetails::Ready(p) => (p.display_name.as_deref(), p.display_name_ambiguous),
+                _ => (None, false),
+            };
+            content_json(&mut o, e.content(), own, sender);
             // a picture's or video's blurhash under the newer name
             if !o.contains_key("blurhash") && matches!(o.get("type").and_then(Value::as_str), Some("image" | "video")) {
                 if let Some(b) = e.latest_json().and_then(raw_blurhash) {
@@ -1338,6 +1391,47 @@ mod tests {
         // (the glob import shadows Option's None with the change "None")
         assert_eq!(membership_text(Option::None), "changed membership");
         assert_eq!(membership_text(Some(NotImplemented)), "changed membership");
+    }
+
+    /// A profile change says who by name (the one before a rename), with
+    /// the id only when another member has the name, and what changed when
+    /// it is one thing (the C2 check of 0.8.6-4 saw "@id changed their
+    /// profile"). Planted-bug: name them by the user id, or by the new name
+    /// on a rename ("Bo changed their name to Bo"), or drop the UC7 id.
+    #[test]
+    fn profile_change_lines() {
+        let u = matrix_sdk::ruma::user_id!("@anna:x");
+        assert_eq!(profile_change_text(u, Some((Some("Anna"), Some("Bo"))), false, Some("Bo"), false),
+                   "Anna changed their name to Bo");
+        assert_eq!(profile_change_text(u, Some((None, Some("Bo"))), false, Some("Bo"), false),
+                   "@anna:x changed their name to Bo");
+        assert_eq!(profile_change_text(u, None, true, Some("Anna"), false), "Anna changed their picture");
+        assert_eq!(profile_change_text(u, None, true, Some("Anna"), true), "Anna (@anna:x) changed their picture");
+        assert_eq!(profile_change_text(u, None, true, None, false), "@anna:x changed their picture");
+        assert_eq!(profile_change_text(u, Some((Some("Anna"), Some("Bo"))), true, Some("Bo"), false),
+                   "Anna changed their profile");
+        assert_eq!(profile_change_text(u, Some((Some("Anna"), None)), false, None, false), "Anna changed their profile");
+        assert_eq!(profile_change_text(u, None, false, Some("Anna"), false), "Anna changed their profile");
+    }
+
+    /// State rows in the room settings' words, never the event type for a
+    /// type the app knows (Export chat wrote "* m.room.power_levels
+    /// changed"). Planted-bug: drop a known type to the fallback.
+    #[test]
+    fn state_lines() {
+        for (kind, text) in [
+            ("m.room.power_levels", "Roles and permissions changed"), ("m.room.name", "Room renamed"),
+            ("m.room.topic", "Topic changed"), ("m.room.avatar", "Picture changed"),
+            ("m.room.join_rules", "Who can join changed"), ("m.room.history_visibility", "Who can read the history changed"),
+            ("m.room.guest_access", "Guest access changed"), ("m.room.canonical_alias", "Addresses changed"),
+            ("m.room.aliases", "Addresses changed"), ("m.room.server_acl", "Server access changed"),
+            ("m.room.encryption", "Encryption turned on"), ("m.room.tombstone", "Room upgraded"),
+            ("m.room.pinned_events", "Pinned messages changed"), ("m.room.create", "Room created"),
+            ("m.space.child", "The space's rooms changed"),
+        ] {
+            assert_eq!(state_text(kind), text, "{kind}");
+        }
+        assert_eq!(state_text("im.vector.modular.widgets"), "im.vector.modular.widgets changed");
     }
 
     /// A reaction key carries who reacted, each once and in order, the

@@ -548,6 +548,31 @@ def test_dev_hook_takes_only_the_test_commands():
     assert dev.index("QFile f(flag)") < dev.index("DevHook::refusal(req, token)")
 
 
+def test_state_and_profile_rows_get_words_and_levels_refresh_the_settings():
+    """The C2 check of 0.8.6-4: a profile change named by the user id,
+    state rows (and with them Export chat and Select text, which take the
+    row's body) as "m.room.power_levels changed", and the "/" list on old
+    permissions after a role change. Planted-bug: the event type back in
+    the body, or the levels handler left out of timeline_task's select."""
+    ser = code(ROOT / "core/src/serialize.rs")
+    arm = ser[ser.index("TimelineItemContent::OtherState(s) =>"):]
+    arm = arm[:arm.index("}")]
+    assert "state_text(" in arm and "event_type()" in arm
+    prof = ser[ser.index("TimelineItemContent::ProfileChange(p) =>"):]
+    prof = prof[:prof.index("TimelineItemContent::OtherState")]
+    assert "profile_change_text(" in prof and "changed their profile" not in prof
+    t = code(ROOT / "core/src/core/timeline.rs")
+    task = t[t.index("async fn timeline_task("):]
+    task = task[:task.index("\n    }\n")]
+    assert "changes_room_settings(" in task and "event_handler_drop_guard" in task
+    assert re.search(r"self\.room_settings\(room_id\.as_str\(\)\)", task)
+    sel = task[task.index("tokio::select! {"):]
+    assert "_ = settings => {}" in sel
+    # the transcript takes the row's body for state rows
+    js = read("qml/transcript.js")
+    assert re.search(r'case "membership": case "state": case "call":\s*t = head \+ "\* " \+ body', js)
+
+
 def test_only_the_apps_own_copies_are_deleted_after_an_upload():
     """send_file's thumbnail and the avatar commands' picture are deleted
     after the upload only inside the folder C++ writes them to (audit

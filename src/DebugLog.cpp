@@ -32,6 +32,11 @@ static QAtomicInt s_enabled(1);
 static QString s_path;
 static QMutex s_lock(QMutex::Recursive);
 
+// the logs for this user only (audit SEC14; only tidiness: all apps run
+// as the one user)
+static const QFileDevice::Permissions kOwnerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+static const QFileDevice::Permissions kOwnerOnlyDir = kOwnerOnly | QFileDevice::ExeOwner;
+
 static QString logDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QLatin1Char('/') + QLatin1String(Keys::kLogDir);
@@ -70,6 +75,7 @@ static void appendLine(QtMsgType type, const QString &message)
             file = nullptr;
             return;
         }
+        file->setPermissions(kOwnerOnly);
     }
     file->write(line);
     file->flush();
@@ -112,17 +118,24 @@ static void handler(QtMsgType type, const QMessageLogContext &context, const QSt
 {
     // the file and the system log alike
     const QString line = DebugLog::redact(message);
+    const bool on = s_enabled.load();
     // the file first: the system log's handler aborts on a fatal message
-    if (s_enabled.load() && !s_path.isEmpty())
+    if (on && !s_path.isEmpty())
         appendLine(type, line);
-    if (s_previous)
+    // with the debug log off the system log gets warnings and worse only,
+    // not the debug and info lines the file would have had (audit SEC11)
+    if (s_previous && (on || (type != QtDebugMsg && type != QtInfoMsg)))
         s_previous(type, context, line);
 }
 
 void DebugLog::install(const QString &name)
 {
     QDir().mkpath(logDir());
+    QFile::setPermissions(logDir(), kOwnerOnlyDir);
     s_path = logDir() + QLatin1Char('/') + name + QStringLiteral(".log");
+    for (const QString &suffix : { QStringLiteral(""), QStringLiteral(".1") })
+        if (QFile::exists(s_path + suffix))
+            QFile::setPermissions(s_path + suffix, kOwnerOnly);
     s_previous = qInstallMessageHandler(handler);
 }
 

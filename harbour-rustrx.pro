@@ -67,6 +67,7 @@ HEADERS += src/Rustrx.h \
     src/Mp4.h \
     src/Png.h \
     src/Wipe.h \
+    src/CoreEvent.h \
     src/DevHook.h \
     src/Perf.h \
     src/RoundAvatar.h \

@@ -76,7 +76,12 @@ class TestGolden : public QObject
         QRegularExpressionMatch m;
         int from = 0;
         while ((m = link.match(old, from)).hasMatch()) {
-            const QString fixed = QStringLiteral("<a href=\"") + StyledText::hrefSafe(m.captured(1)) + QStringLiteral("\">");
+            // and the fourth (0.8.6, audit UC11): the href is the address
+            // as typed, not as escaped for the text ("&amp;" was opened)
+            QString typed = m.captured(1);
+            typed.replace(QLatin1String("&lt;"), QLatin1String("<")).replace(QLatin1String("&gt;"), QLatin1String(">"))
+                 .replace(QLatin1String("&amp;"), QLatin1String("&"));
+            const QString fixed = QStringLiteral("<a href=\"") + StyledText::hrefSafe(typed) + QStringLiteral("\">");
             old.replace(m.capturedStart(), m.capturedLength(), fixed);
             from = m.capturedStart() + fixed.size();
         }

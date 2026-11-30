@@ -33,32 +33,169 @@ const QRegularExpression &imgTag()
     return re;
 }
 
-QRegularExpression attributeRe(const QString &name)
+// The reply fallbacks (<mx-reply>...</mx-reply>) removed, each element
+// to its own close, nested ones within it, as an HTML parser reads them
+// (audit UC12: one greedy match from the first open to the last close
+// hid the text between two of them). An open without its close stays,
+// an unknown tag whose text shows, as before. One pass.
+QString withoutReplyFallback(const QString &html)
 {
-    return QRegularExpression(QStringLiteral("\\b%1\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')").arg(name),
-                              QRegularExpression::CaseInsensitiveOption);
+    static const QLatin1String open("<mx-reply>"), close("</mx-reply>");
+    if (html.indexOf(open, 0, Qt::CaseInsensitive) < 0)
+        return html;
+    // the next open and close at or after a place, each looked up again
+    // only once the place has passed it (audit UC9: a search per tag from
+    // every open was quadratic)
+    int nextOpen = -2, nextClose = -2;
+    auto openAt = [&](int i) {
+        if (nextOpen != -1 && nextOpen < i)
+            nextOpen = html.indexOf(open, i, Qt::CaseInsensitive);
+        return nextOpen;
+    };
+    auto closeAt = [&](int i) {
+        if (nextClose != -1 && nextClose < i)
+            nextClose = html.indexOf(close, i, Qt::CaseInsensitive);
+        return nextClose;
+    };
+    QString out;
+    int last = 0;
+    int from = openAt(0);
+    while (from >= 0) {
+        out += html.midRef(last, from - last);
+        int depth = 0;
+        int i = from;
+        bool closed = false;
+        for (;;) {
+            const int o = openAt(i);
+            const int c = closeAt(i);
+            if (c < 0)
+                break;
+            if (o >= 0 && o < c) {
+                ++depth;
+                i = o + open.size();
+                continue;
+            }
+            i = c + close.size();
+            if (--depth <= 0) {
+                closed = true;
+                break;
+            }
+        }
+        if (!closed) {
+            // unclosed: the rest as it is
+            out += html.midRef(from);
+            return out;
+        }
+        last = i;
+        from = openAt(last);
+    }
+    out += html.midRef(last);
+    return out;
 }
 
-// an attribute's value in a tag, quoted either way; the names asked for
-// are compiled once (audit UC9: one compile per call cost more than the rest)
-QString attribute(const QString &tag, const QString &name)
+// An attribute value with its entities decoded, as HTML reads it: the
+// five named ones StyledText knows, &apos; and numeric ones (audit UC11:
+// an href kept "&amp;" and so opened another address than was sent).
+// Other named ones stay as written.
+QString decodedValue(const QString &v)
 {
-    static const QRegularExpression src(attributeRe(QStringLiteral("src")));
-    static const QRegularExpression alt(attributeRe(QStringLiteral("alt")));
-    static const QRegularExpression title(attributeRe(QStringLiteral("title")));
-    static const QRegularExpression href(attributeRe(QStringLiteral("href")));
-    static const QRegularExpression mxColour(attributeRe(QStringLiteral("data-mx-color")));
-    static const QRegularExpression colour(attributeRe(QStringLiteral("color")));
-    const QRegularExpression *known = name == QLatin1String("src") ? &src
-            : name == QLatin1String("alt") ? &alt
-            : name == QLatin1String("title") ? &title
-            : name == QLatin1String("href") ? &href
-            : name == QLatin1String("data-mx-color") ? &mxColour
-            : name == QLatin1String("color") ? &colour : nullptr;
-    const QRegularExpressionMatch m = known ? known->match(tag) : attributeRe(name).match(tag);
-    if (!m.hasMatch())
-        return QString();
-    return m.capturedStart(1) >= 0 ? m.captured(1) : m.captured(2);
+    if (!v.contains(QLatin1Char('&')))
+        return v;
+    static const QRegularExpression entity(QStringLiteral("&(?:#(x[0-9a-fA-F]+|[0-9]+)|(lt|gt|amp|quot|apos|nbsp));"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    QString out;
+    int at = 0;
+    QRegularExpressionMatchIterator e = entity.globalMatch(v);
+    while (e.hasNext()) {
+        const QRegularExpressionMatch m = e.next();
+        out += v.midRef(at, m.capturedStart() - at);
+        at = m.capturedEnd();
+        if (m.capturedLength(1)) {
+            const QString n = m.captured(1);
+            const uint code = n.startsWith(QLatin1Char('x'), Qt::CaseInsensitive) ? n.mid(1).toUInt(nullptr, 16) : n.toUInt();
+            if (code > 0 && code <= 0x10FFFF)
+                out += QString::fromUcs4(&code, 1);
+            continue;
+        }
+        const QString name = m.captured(2).toLower();
+        out += name == QLatin1String("lt") ? QChar('<') : name == QLatin1String("gt") ? QChar('>')
+             : name == QLatin1String("amp") ? QChar('&') : name == QLatin1String("quot") ? QChar('"')
+             : name == QLatin1String("apos") ? QChar('\'') : QChar(0xA0);
+    }
+    out += v.midRef(at);
+    return out;
+}
+
+// An attribute of a tag ("<name ...>"), read as HTML reads it: names,
+// each with an optional = and a value quoted either way or bare, the
+// first of a name counting. A quoted value is never read for names (audit
+// UC12: the first textual match could sit inside another attribute's
+// value, title="href='...'", or be data-href). One pass, no expression.
+// `found` says whether the tag has the attribute at all.
+QString attribute(const QString &tag, const QString &name, bool *found = nullptr)
+{
+    if (found)
+        *found = false;
+    const int n = tag.endsWith(QLatin1Char('>')) ? tag.size() - 1 : tag.size();
+    auto space = [](QChar c) { return c == QLatin1Char(' ') || c == QLatin1Char('\t') || c == QLatin1Char('\n')
+                                      || c == QLatin1Char('\r') || c == QLatin1Char('\f'); };
+    int i = tag.startsWith(QLatin1Char('<')) ? 1 : 0;
+    // the tag's own name
+    while (i < n && !space(tag.at(i)) && tag.at(i) != QLatin1Char('>') && tag.at(i) != QLatin1Char('/'))
+        ++i;
+    while (i < n) {
+        while (i < n && (space(tag.at(i)) || tag.at(i) == QLatin1Char('/')))
+            ++i;
+        if (i >= n || tag.at(i) == QLatin1Char('>'))
+            break;
+        const int nameStart = i;
+        // a name runs to white space, =, > or / (the first may be =)
+        ++i;
+        while (i < n && !space(tag.at(i)) && tag.at(i) != QLatin1Char('=') && tag.at(i) != QLatin1Char('>')
+               && tag.at(i) != QLatin1Char('/'))
+            ++i;
+        const QStringRef attrName = tag.midRef(nameStart, i - nameStart);
+        while (i < n && space(tag.at(i)))
+            ++i;
+        QStringRef value;
+        bool hasValue = false;
+        if (i < n && tag.at(i) == QLatin1Char('=')) {
+            ++i;
+            while (i < n && space(tag.at(i)))
+                ++i;
+            hasValue = true;
+            if (i < n && (tag.at(i) == QLatin1Char('"') || tag.at(i) == QLatin1Char('\''))) {
+                const QChar quote = tag.at(i++);
+                const int start = i;
+                while (i < n && tag.at(i) != quote)
+                    ++i;
+                // unclosed (the tag ended at a ">" inside it): no value,
+                // and nothing after it is read
+                if (i >= n)
+                    return QString();
+                value = tag.midRef(start, i - start);
+                ++i;
+            } else {
+                const int start = i;
+                while (i < n && !space(tag.at(i)) && tag.at(i) != QLatin1Char('>'))
+                    ++i;
+                value = tag.midRef(start, i - start);
+            }
+        }
+        if (attrName.compare(name, Qt::CaseInsensitive) == 0) {
+            if (found)
+                *found = true;
+            return hasValue ? decodedValue(value.toString()) : QString();
+        }
+    }
+    return QString();
+}
+
+bool hasAttribute(const QString &tag, const QString &name)
+{
+    bool found = false;
+    attribute(tag, name, &found);
+    return found;
 }
 
 }
@@ -305,9 +442,6 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         emojiHeight = m_emoteSize;
     if (html.isEmpty())
         return html;
-    static const QRegularExpression reply(QStringLiteral("<mx-reply>.*</mx-reply>"),
-                                          QRegularExpression::CaseInsensitiveOption
-                                          | QRegularExpression::DotMatchesEverythingOption);
     static const QRegularExpression tagRe(QStringLiteral("<(/?)([a-zA-Z][a-zA-Z0-9-]*)([^>]*)>"));
     static const QRegularExpression colourRe(QStringLiteral("^#[0-9a-fA-F]{6}$"));
     static const QRegularExpression schemeRe(QStringLiteral("^(https?|ftp|mailto|magnet|matrix):"),
@@ -320,8 +454,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         QStringLiteral("li"), QStringLiteral("h1"), QStringLiteral("h2"), QStringLiteral("h3"),
         QStringLiteral("h4"), QStringLiteral("h5"), QStringLiteral("h6") };
 
-    QString in = html;
-    in.remove(reply);
+    const QString in = withoutReplyFallback(html);
 
     // the text between tags: numeric entities decoded (StyledText knows
     // only the named few), then escaped again where needed. A bare "<" or
@@ -351,6 +484,12 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
             else if (code > 0 && code <= 0x10FFFF) res += QString::fromUcs4(&code, 1);
         }
         res += seg.midRef(at);
+        // a bare "&" escaped (audit UC10): StyledText read from it to the
+        // next ";" or space and, at a space, drew what it read as text,
+        // tags included. One that starts a named entity stays (StyledText
+        // knows five and drops the rest, as before).
+        static const QRegularExpression bare(QStringLiteral("&(?![a-zA-Z][a-zA-Z0-9]*;)"));
+        res.replace(bare, QStringLiteral("&amp;"));
         return res;
     };
 
@@ -451,8 +590,9 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
                 QString alt = attribute(tag, QStringLiteral("alt"));
                 if (alt.isEmpty())
                     alt = attribute(tag, QStringLiteral("title"));
+                // decoded (attribute()), so escaped whole (audit UC10)
                 drawn += alt.size();
-                emit_(alt.replace(QLatin1Char('<'), QLatin1String("&lt;")));
+                emit_(StyledText::escaped(alt));
             }
             continue;
         }
@@ -482,7 +622,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
                 o.close = QStringLiteral("</a>");
             }
         } else if (name == QLatin1String("span") || name == QLatin1String("font")) {
-            if (!spoilersShown && tag.contains(QLatin1String("data-mx-spoiler"), Qt::CaseInsensitive)) {
+            if (!spoilersShown && hasAttribute(tag, QStringLiteral("data-mx-spoiler"))) {
                 o.hides = true;
                 ++hidden;
             } else {

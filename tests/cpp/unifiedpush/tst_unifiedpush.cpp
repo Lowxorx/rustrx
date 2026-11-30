@@ -88,6 +88,22 @@ private slots:
         QCOMPARE(offer, QString());
     }
 
+    // Only an HTTP answer decides the gateway; none at all (a network or
+    // TLS error) is asked again (audit NET-11). Planted-bug: no answer
+    // taken as "not a Matrix gateway", the common one at once (as before).
+    void gatewayByTheProbesAnswer()
+    {
+        const QString probe = QStringLiteral("https://ntfy.example.org/_matrix/push/v1/notify");
+        const QString common = QString::fromLatin1(Keys::kCommonGateway);
+        QCOMPARE(UnifiedPush::gatewayFor(true, "{\"unifiedpush\":{\"gateway\":\"matrix\"}}", probe), probe);
+        QCOMPARE(UnifiedPush::gatewayFor(true, "not found", probe), common);
+        QCOMPARE(UnifiedPush::gatewayFor(true, "{\"unifiedpush\":{\"gateway\":\"other\"}}", probe), common);
+        QCOMPARE(UnifiedPush::gatewayFor(true, QByteArray(), probe), common);
+        QCOMPARE(UnifiedPush::gatewayFor(false, QByteArray(), probe), QString());
+        // a body without a status line (no HTTP) decides nothing either
+        QCOMPARE(UnifiedPush::gatewayFor(false, "{\"unifiedpush\":{\"gateway\":\"matrix\"}}", probe), QString());
+    }
+
     // Planted-bug: loggedOut() forgets the pin (a new distributor after a
     // logout would be taken unasked)
     void pinnedOnceAndKept()

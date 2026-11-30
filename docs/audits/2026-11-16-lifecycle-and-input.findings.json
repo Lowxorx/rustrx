@@ -226,7 +226,7 @@
    "id": "I9",
    "severity": "low",
    "area": "D-Bus dev method",
-   "status": "FIXED 837a499 in part: key and session commands refused through dev; the hook stays in test builds by design",
+   "status": "FIXED 837a499 in part: key and session commands refused through dev; the hook stays in test builds by design. Corrected 2026-11-30 (0.8.4 audit IPC8): the allowlist that came later (a7c344b, S4) admits a password login and the add-account page for local-server tests; since 0.8.6 those two need the dev-commands file's text as a token",
    "evidence": "CONFIRMED (code)",
    "summary": "dev() is compiled into release builds and gated only by a file in the data folder; once the file is there, any process that can reach the session bus name can run every core command, e.g. export_keys with its own path and passphrase, or read the room list.",
    "detail": "Rustrx.h:342 `Q_SCRIPTABLE QString dev(const QString &json);` (no #ifdef); Rustrx.cpp:327-331 checks `QFile::exists(flag)` only, then `command(req)` for any `cmd`. No package creates the flag (comment Rustrx.h:336), and sailjailed apps cannot write the data folder, so the exposure is a phone where the flag was left behind after testing.",

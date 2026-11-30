@@ -541,8 +541,39 @@ def test_dev_hook_takes_only_the_test_commands():
     dev = read("src/Rustrx.cpp")
     dev = dev[dev.index("QString Rustrx::dev("):]
     dev = dev[:dev.index("\n}\n")]
-    assert "DevHook::refusal(req)" in dev
-    assert dev.index("DevHook::refusal(req)") < dev.index("command(req)")
+    assert "DevHook::refusal(req, token)" in dev
+    assert dev.index("DevHook::refusal(req, token)") < dev.index("command(req)")
+    # the two that add an account need the flag file's text (audit IPC8)
+    assert "token = QString::fromUtf8(f.read(256)).trimmed()" in dev
+    assert dev.index("QFile f(flag)") < dev.index("DevHook::refusal(req, token)")
+
+
+def test_only_the_apps_own_copies_are_deleted_after_an_upload():
+    """send_file's thumbnail and the avatar commands' picture are deleted
+    after the upload only inside the folder C++ writes them to (audit
+    FFI-9); the core's name for it is the app's. Planted-bug: another
+    name in consts.rs, or a remove_file back at one of the three."""
+    m = re.search(r'pub\(crate\) const OUTGOING_DIR: &str = "([^"]+)";', read("core/src/consts.rs"))
+    assert m and m.group(1) == key_value("kOutgoingDir")
+    for f, n in (("core/src/core/timeline.rs", 1), ("core/src/core/rooms.rs", 1), ("core/src/core/account.rs", 1)):
+        assert code(ROOT / f).count("checks::remove_if_made_for_sending(") == n, f
+    t = code(ROOT / "core/src/core/timeline.rs")
+    send = t[t.index("async fn send_file("):]
+    send = send[:send.index("\n    }\n")]
+    assert "remove_file(&tp)" not in send
+
+
+def test_core_events_parse_outside_the_lock_and_throw_nothing():
+    """Rustrx::eventCallback, C++ under Rust frames: its body inside
+    CoreEvent::guarded (audit FFI-12), the parse through CoreEvent::parsed
+    (a dropped event is logged, FFI-10), and both before s_lock (FFI-7).
+    Planted-bug: toVariantMap under the lock again."""
+    s = code(ROOT / "src/Rustrx.cpp")
+    cb = s[s.index("void Rustrx::eventCallback("):]
+    cb = cb[:cb.index("\n}\n")]
+    assert "CoreEvent::guarded(" in cb
+    assert "toVariantMap" not in cb and "fromJson" not in cb
+    assert cb.index("CoreEvent::parsed(raw)") < cb.index("QMutexLocker lock(&s_lock)")
 
 
 def test_names_live_in_one_place():

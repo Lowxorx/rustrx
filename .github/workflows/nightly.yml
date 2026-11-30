@@ -29,3 +29,14 @@ jobs:
       # --locked: the tests use the Cargo.lock of the releases
       - name: Core tests
         run: cargo test --locked
+
+  # advisories, licences, bans and sources against Cargo.lock (core/deny.toml,
+  # audit FFI-11); no build. Nightly, so a new advisory reddens no push.
+  deny:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: core/Cargo.toml
+          command: check

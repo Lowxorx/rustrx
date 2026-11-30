@@ -21,7 +21,9 @@
 // A debug log in the app's data folder, on unless switched off (until 1.0):
 // every line Rustrx writes to the system log (the core's included) also goes
 // to logs/<name>.log, at most 1 MB and one older file, so a user can share
-// what happened without having to make it happen again.
+// what happened without having to make it happen again. Switched off, the
+// system log gets only the warnings and worse (audit SEC11). The folder
+// and the files are the user's only (0700, 0600; SEC14).
 namespace DebugLog {
 // install the message handler; `name` is "app" or "background"
 void install(const QString &name);

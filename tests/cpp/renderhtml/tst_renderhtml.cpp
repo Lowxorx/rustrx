@@ -155,7 +155,8 @@ private slots:
     {
         QTest::addColumn<QString>("href");
         QTest::addColumn<QString>("link");   // empty: no link, text only
-        QTest::newRow("https") << U("https://e.org/x?a=1&amp;b=2") << U("https://e.org/x?a=1&amp;b=2");
+        // the href's entities decoded: the address sent opens (audit UC11)
+        QTest::newRow("https") << U("https://e.org/x?a=1&amp;b=2") << U("https://e.org/x?a=1&b=2");
         QTest::newRow("http") << U("http://e.org") << U("http://e.org");
         QTest::newRow("HTTPS") << U("HTTPS://E.ORG") << U("HTTPS://E.ORG");
         QTest::newRow("ftp") << U("ftp://e.org/f") << U("ftp://e.org/f");
@@ -192,14 +193,22 @@ private slots:
         QTest::newRow("single quotes") << U("<a href='http://e.org'>t</a>") << U("<a href=\"http://e.org\">t</a>");
         QTest::newRow("quote inside") << U("<a href='http://e.org/\"onclick=\"x'>t</a>")
                                       << U("<a href=\"http://e.org/%22onclick=%22x\">t</a>");
-        QTest::newRow("unquoted") << U("<a href=http://e.org>t</a>") << U("t");
+        // read as HTML reads it (audit UC12)
+        QTest::newRow("unquoted") << U("<a href=http://e.org>t</a>") << U("<a href=\"http://e.org\">t</a>");
         QTest::newRow("other attributes") << U("<a title=\"x\" target=\"_blank\" href=\"http://e.org\" onclick=\"y\">t</a>")
                                           << U("<a href=\"http://e.org\">t</a>");
-        // "\bhref" also matches data-href, the first one wins: still only
-        // an allowed scheme gets through
-        QTest::newRow("data-href first, bad") << U("<a data-href=\"javascript:x\" href=\"http://e.org\">t</a>") << U("t");
-        QTest::newRow("data-href first, good") << U("<a data-href=\"http://e.org\" href=\"javascript:x\">t</a>")
-                                               << U("<a href=\"http://e.org\">t</a>");
+        // data-href is another attribute, and a quoted value is never read
+        // for names (audit UC12: the first textual match won). Planted-bug:
+        // the old expression back.
+        QTest::newRow("data-href first, bad") << U("<a data-href=\"javascript:x\" href=\"http://e.org\">t</a>")
+                                              << U("<a href=\"http://e.org\">t</a>");
+        QTest::newRow("data-href first, good") << U("<a data-href=\"http://e.org\" href=\"javascript:x\">t</a>") << U("t");
+        QTest::newRow("href in a title") << U("<a title=\"href='https://evil.example'\" href=\"https://good.example\">t</a>")
+                                         << U("<a href=\"https://good.example\">t</a>");
+        QTest::newRow("first of a name") << U("<a href=\"https://a.example\" href=\"https://b.example\">t</a>")
+                                         << U("<a href=\"https://a.example\">t</a>");
+        // a decoded "&gt;" in an href cannot end StyledText's tag
+        QTest::newRow("gt entity in href") << U("<a href=\"http://e.org/&gt;x&quot;\">t</a>") << U("<a href=\"http://e.org/%3Ex%22\">t</a>");
         QTest::newRow("gt in href") << U("<a href=\"http://e.org/>x\">t</a>") << U("x\"&gt;t");
         QTest::newRow("nested a") << U("<a href=\"http://a\">1<a href=\"http://b\">2</a>3</a>")
                                   << U("<a href=\"http://a\">1<a href=\"http://b\">2</a>3</a>");
@@ -235,6 +244,42 @@ private slots:
 
     // Planted-bug: the custom emoji's width is computed from the wrong
     // side (height over width), so a wide one comes out narrow.
+    // A bare "&" is escaped; one that starts a named entity stays, so Qt
+    // decodes its five and drops the rest as before (audit UC10). Alt text
+    // is decoded, then escaped whole. Planted-bug: no escape of a bare
+    // "&" (Qt read "&T<b>bold</b> and" to the space and drew the tags as
+    // text). Planted-bug: every "&" escaped (&hellip; would show).
+    void auditUC10BareAmpersand_data()
+    {
+        QTest::addColumn<QString>("in");
+        QTest::addColumn<QString>("out");
+        QTest::newRow("before a tag") << U("AT&T<b>bold</b> and more;tail") << U("AT&amp;T<b>bold</b> and more;tail");
+        QTest::newRow("alone") << U("a & b") << U("a &amp; b");
+        QTest::newRow("at the end") << U("a&") << U("a&amp;");
+        QTest::newRow("known entity") << U("a&amp;b&lt;") << U("a&amp;b&lt;");
+        QTest::newRow("unknown entity stays") << U("a&hellip;b") << U("a&hellip;b");
+        QTest::newRow("not an entity") << U("&#xZZ; &1;") << U("&amp;#xZZ; &amp;1;");
+        QTest::newRow("alt with &") << U("<img alt=\"x&y\" src=\"x\"><a href=\"http://e\">l</a>") << U("x&amp;y<a href=\"http://e\">l</a>");
+        QTest::newRow("alt entity") << U("<img alt=\"a &amp; b\" src=\"x\">") << U("a &amp; b");
+    }
+    void auditUC10BareAmpersand()
+    {
+        QFETCH(QString, in);
+        QFETCH(QString, out);
+        QCOMPARE(t.html(in), out);
+    }
+
+    // Attributes as HTML reads them (audit UC12): data-src is not src, and
+    // a spoiler is one by its attribute, not by the text in another one.
+    // Planted-bug: tag.contains("data-mx-spoiler") back.
+    void auditUC12Attributes()
+    {
+        QCOMPARE(t.html(U("<img data-src=\"mxc://example.org/wide\" src=\"https://e.org/p\" alt=\"n\">")), U("n"));
+        QCOMPARE(t.html(U("<span title=\"data-mx-spoiler\">t</span>")), U("t"));
+        QCOMPARE(t.html(U("<span DATA-MX-SPOILER>t</span>")), t.html(U("<span data-mx-spoiler>t</span>")));
+        QVERIFY(t.html(U("<span data-mx-spoiler>t</span>")) != U("t"));
+    }
+
     void customEmoji()
     {
         const QString pic = QStringLiteral("<img src=\"file://%1\" width=\"60\" height=\"30\" align=\"middle\">")
@@ -301,8 +346,12 @@ private slots:
                                   << U("answer");
         QTest::newRow("line breaks") << U("<mx-reply>a\nb\n</mx-reply>c") << U("c");
         QTest::newRow("case") << U("<MX-REPLY>q</Mx-Reply>c") << U("c");
-        // greedy: from the first open to the last close
-        QTest::newRow("two, all between goes") << U("<mx-reply>q1</mx-reply>mid<mx-reply>q2</mx-reply>end") << U("end");
+        // each to its own close, as an HTML parser reads them (audit UC12:
+        // greedy, the text between went too). Planted-bug: the greedy
+        // expression back.
+        QTest::newRow("two, the text between shows") << U("shown<mx-reply>a</mx-reply>HIDDEN<mx-reply>b</mx-reply>end")
+                                                     << U("shownHIDDENend");
+        QTest::newRow("nested") << U("<mx-reply><mx-reply>x</mx-reply>y</mx-reply>z") << U("z");
         // without its close it is an unknown tag: its text shows
         QTest::newRow("unclosed") << U("<mx-reply>q</b>c") << U("qc");
     }
@@ -524,6 +573,15 @@ private slots:
         QCOMPARE(images, QStringLiteral("a").repeated(4000));
         QVERIFY2(closes < 250, qPrintable(QString::number(closes)));
         QVERIFY2(alts < 250, qPrintable(QString::number(alts)));
+        // reply fallbacks: many opens and one close, many pairs (UC12's
+        // removal; planted-bug: the close searched again from every open)
+        timer.restart();
+        t.html(QStringLiteral("<mx-reply>").repeated(n) + QStringLiteral("</mx-reply>x"));
+        t.html(QStringLiteral("<mx-reply>q</mx-reply>").repeated(n) + QStringLiteral("x"));
+        const qint64 replies = timer.elapsed();
+        qInfo("reply fallbacks: %lld ms", static_cast<long long>(replies));
+        QVERIFY2(replies < 250, qPrintable(QString::number(replies)));
+        QCOMPARE(t.html(QStringLiteral("<mx-reply>q</mx-reply>").repeated(50) + QStringLiteral("x")), QStringLiteral("x"));
         // a close still finds its opener under others, and closes them
         QCOMPARE(t.html(QStringLiteral("<i>").repeated(3) + QStringLiteral("<b>x") + QStringLiteral("</i>")),
                  QStringLiteral("<i><i><i><b>x</b></i></i></i>"));

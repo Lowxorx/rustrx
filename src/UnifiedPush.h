@@ -91,6 +91,11 @@ public:
     // Foghorn by its exact name, else the first by name. With the pinned
     // one gone, none: another (in `offer`) only with the user's yes.
     static QString chooseDistributor(const QStringList &names, const QString &pinned, QString *offer = nullptr);
+    // The gateway for the probe's answer: the push server's own (`probe`)
+    // when it says it is a Matrix gateway, the common one for any other
+    // HTTP answer; "" for none at all (a network or TLS error), which is
+    // asked again before the common one is taken (audit NET-11)
+    static QString gatewayFor(bool answered, const QByteArray &body, const QString &probe);
     // the data folder's push.json says the connector's name was held by
     // another app at the last look
     static bool blockedOnDisk(const QString &dataDir);
@@ -128,7 +133,10 @@ private:
     void findDistributor();
     void distributorFound(QStringList names);
     void registerApp();
-    void discoverGateway();
+    // `recheck`: the common gateway was taken after probes without an
+    // answer; the push server is asked once more, and only its own
+    // gateway changes the pusher
+    void discoverGateway(bool recheck = false);
     void setPusherIfNeeded();
     void setStatus(const QString &s);
     bool fromDistributor(const QVariantMap &args) const;
@@ -147,7 +155,7 @@ private:
     void dropPusher();
 
     QString m_path;
-    QVariantMap m_state;   // enabled, token, endpoint, oldEndpoint, gateway, pusherSet
+    QVariantMap m_state;   // enabled, token, endpoint, oldEndpoint, gateway, gatewayGuess, pusherSet
     QString m_distributor;
     QString m_status;
     bool m_loggedIn = false;
@@ -161,6 +169,8 @@ private:
     // the connector object is on the bus (exportConnector)
     bool m_exported = false;
     QNetworkAccessManager *m_net = nullptr;
+    // probes without an answer since the last answer
+    int m_probeTries = 0;
 };
 
 // org.unifiedpush.Connector2 at /org/unifiedpush/Connector

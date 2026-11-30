@@ -98,6 +98,11 @@ static const char kDbusServicesDir[] = "/usr/share/dbus-1/services";
 // a push server's Matrix gateway, and the project's common one
 static const char kPushNotifyPath[] = "/_matrix/push/v1/notify";
 static const char kCommonGateway[] = "https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify";
+// a gateway probe without any answer (network, TLS) is asked again this
+// often, 30 s, 2 min and 8 min after, before the common gateway is taken
+// as a guess (audit NET-11)
+static const int kGatewayProbeRetries = 3;
+static const int kGatewayProbeRetryMs = 30 * 1000;
 
 // system services
 static const char kDbusService[] = "org.freedesktop.DBus";

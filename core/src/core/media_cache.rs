@@ -169,6 +169,34 @@ pub(crate) fn written(dir: &Path, bytes: u64) {
     });
 }
 
+/// A sender's picture in avatars/ (`sender-<hex>.img`, one per picture
+/// address) that no room's latest sender uses goes this long after a room
+/// last used it (the ones in use are touched in the sweep's pass; audit
+/// FFI-3: they were never swept).
+pub(crate) const SENDER_AVATAR_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// The senders' pictures in `dir` not in `in_use` and older than `max_age`
+/// removed; the rooms' pictures and the own one are not touched. Returns
+/// how many went.
+pub(crate) fn sweep_sender_avatars(dir: &Path, in_use: &std::collections::HashSet<PathBuf>, now: SystemTime, max_age: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let mut removed = 0;
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("sender-") || !name.ends_with(".img") || in_use.contains(&e.path()) {
+            continue;
+        }
+        let Ok(meta) = e.metadata() else { continue };
+        let old = meta.is_file()
+            && meta.modified().ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age >= max_age);
+        if old && std::fs::remove_file(e.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +288,23 @@ mod tests {
         let age = SystemTime::now().duration_since(std::fs::metadata(&old).unwrap().modified().unwrap()).unwrap();
         assert!(age < Duration::from_secs(60));
         assert_eq!(std::fs::metadata(&young).unwrap().modified().unwrap(), before);
+        std::fs::remove_dir_all(&d).ok();
+    }
+    /// Planted-bug: no age check (a picture just fetched for a row that is
+    /// not counted yet would go), or no in-use check.
+    #[test]
+    fn old_unused_sender_pictures_go() {
+        let d = dir("senders");
+        let day = 24 * 60 * 60;
+        let old_unused = file(&d, "sender-61.img", 10, 40 * day);
+        let old_used = file(&d, "sender-62.img", 10, 40 * day);
+        let young = file(&d, "sender-63.img", 10, day);
+        let room = file(&d, "abcdef.img", 10, 40 * day);
+        let own = file(&d, "_own.img", 10, 40 * day);
+        let in_use: std::collections::HashSet<PathBuf> = [old_used.clone()].into_iter().collect();
+        assert_eq!(sweep_sender_avatars(&d, &in_use, SystemTime::now(), SENDER_AVATAR_MAX_AGE), 1);
+        assert!(!old_unused.exists());
+        assert!(old_used.exists() && young.exists() && room.exists() && own.exists());
         std::fs::remove_dir_all(&d).ok();
     }
 }

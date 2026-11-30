@@ -350,7 +350,7 @@ impl Core {
         info.size = UInt::try_from(data.len() as u64).ok();
         info.mimetype = Some(mime.to_string());
         room.upload_avatar(&mime, data, Some(info)).await?;
-        tokio::fs::remove_file(path).await.ok();
+        super::checks::remove_if_made_for_sending(std::path::Path::new(path)).await;
         // the room list fetches the new picture once the sync brings it
         Ok(())
     }

@@ -250,9 +250,14 @@ pub extern "C" fn rustrx_start(data_dir: *const c_char, cb: EventCallback, ctx: 
     // a panicking task would otherwise vanish: into the debug log, and to
     // stderr (the journal), which also reaches it when the Qt loop that
     // writes the debug log has ended (a panic at exit was invisible there)
-    std::panic::set_hook(Box::new(|info| {
-        eprintln!("rustrx: panic: {info}");
-        tracing::error!("panic: {info}");
+    let full = std::env::var_os("RUSTRX_LOG").is_some();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info.payload().downcast_ref::<&str>().copied()
+            .or_else(|| info.payload().downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("");
+        let line = panic_line(info.location().map(|l| (l.file(), l.line())), payload, full);
+        eprintln!("rustrx: panic: {line}");
+        tracing::error!("panic: {line}");
     }));
     let core: &'static core::Core = Box::leak(Box::new(core::Core::new(rt, None, dir.into(), Emitter { cb, ctx: Ctx(ctx) })));
     let index = {
@@ -301,6 +306,20 @@ pub extern "C" fn rustrx_decode_qr(grey: *const u8, width: i32, height: i32, str
             data.len() as i32
         }
     }
+}
+
+/// A panic's log line: where, and the message cut to PANIC_TEXT_CHARS (a
+/// message can quote a value, e.g. an `expect` with input in it; audit
+/// FFI-8). The whole message only when RUSTRX_LOG is set, as for tests.
+/// Cut by characters: a byte slice inside one would panic in the hook.
+const PANIC_TEXT_CHARS: usize = 40;
+fn panic_line(location: Option<(&str, u32)>, payload: &str, full: bool) -> String {
+    let at = location.map(|(file, line)| format!("at {file}:{line}")).unwrap_or_else(|| "at ?".into());
+    if full || payload.chars().count() <= PANIC_TEXT_CHARS {
+        return format!("{at}: {payload}");
+    }
+    let cut: String = payload.chars().take(PANIC_TEXT_CHARS).collect();
+    format!("{at}: {cut}[cut]")
 }
 
 /// The decoder under catch_unwind: rqrr 0.11 asserts on a near-degenerate
@@ -388,6 +407,21 @@ mod tests {
     /// as no code, through the C function as the camera page calls it.
     /// Planted-bug: call `decode_qr` in `rustrx_decode_qr` without
     /// `decode_qr_caught`: the test run aborts.
+    #[test]
+    fn a_panic_line_names_the_place_and_cuts_the_text() {
+        // a short message as it is
+        assert_eq!(panic_line(Some(("src/a.rs", 7)), "boom", false), "at src/a.rs:7: boom");
+        // a long one cut by characters, a multibyte one included (a byte
+        // slice there would panic inside the hook)
+        let long = "ä".repeat(50) + "secret";
+        let line = panic_line(Some(("src/a.rs", 7)), &long, false);
+        assert_eq!(line, format!("at src/a.rs:7: {}[cut]", "ä".repeat(40)));
+        assert!(!line.contains("secret"));
+        // RUSTRX_LOG set: the whole message
+        assert!(panic_line(None, &long, true).ends_with("secret"));
+        assert_eq!(panic_line(None, "", false), "at ?: ");
+    }
+
     #[test]
     fn a_frame_that_panics_the_decoder_is_no_code() {
         let frame = include_bytes!("testdata/qr-assert-frame.bin");

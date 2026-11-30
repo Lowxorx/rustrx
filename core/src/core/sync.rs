@@ -486,6 +486,10 @@ impl Core {
         // room and picture pairs tried once ("!room|mxc://..."), a sender's
         // picture once ("sender|mxc://..."); a new picture is tried again
         let mut tried: HashSet<String> = HashSet::new();
+        // the senders' pictures no room uses, swept once, in the first pass
+        // over every room (before it fetches: a file swept later in a run
+        // would not be fetched again, `tried` has it)
+        let mut senders_swept = false;
         while let Some(first) = rx.recv().await {
             // what was asked meanwhile in one go: every room if one asked for all
             let mut only = first;
@@ -496,6 +500,7 @@ impl Core {
             let mut wanted: Vec<(Vec<OwnedRoomId>, OwnedMxcUri, PathBuf, Option<PathBuf>)> = Vec::new();
             // a sender's picture: its place in wanted, by mxc
             let mut senders: HashMap<OwnedMxcUri, usize> = HashMap::new();
+            let mut senders_in_use: HashSet<PathBuf> = HashSet::new();
             for room in client.rooms() {
                 if only.as_ref().is_some_and(|o| !o.contains(room.room_id())) {
                     continue;
@@ -504,6 +509,7 @@ impl Core {
                     let is_dm = room.is_direct().await.unwrap_or(false);
                     if let (_, _, Some(url)) = crate::serialize::preview(&room, is_dm).await {
                         let file = crate::serialize::sender_avatar_file(&avatar_dir, url.as_str());
+                        senders_in_use.insert(file.clone());
                         if let Some(&at) = senders.get(&url) {
                             wanted[at].0.push(room.room_id().to_owned());
                         } else if !file.exists() && tried.insert(format!("sender|{url}")) {
@@ -534,6 +540,24 @@ impl Core {
                     continue;
                 }
                 wanted.push((vec![room.room_id().to_owned()], url, file, Some(marker)));
+            }
+            if only.is_none() && !senders_swept {
+                senders_swept = true;
+                let dir = avatar_dir.clone();
+                let n = tokio::task::spawn_blocking(move || {
+                    // the ones in use dated now (once a day at most), so
+                    // the age is the time since a room last used one
+                    for f in &senders_in_use {
+                        super::media_cache::touch(f);
+                    }
+                    super::media_cache::sweep_sender_avatars(&dir, &senders_in_use, std::time::SystemTime::now(),
+                                                            super::media_cache::SENDER_AVATAR_MAX_AGE)
+                })
+                .await
+                .unwrap_or(0);
+                if n > 0 {
+                    tracing::info!(files = n, "avatars: old sender pictures swept");
+                }
             }
             let client = &client;
             let mut downloads = futures_util::stream::iter(wanted)

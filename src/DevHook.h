@@ -16,24 +16,31 @@
 // One kind per request, each with the keys it may carry:
 //   {"quit": true}                       a clean exit before an install
 //   {"state": true}, {"rooms": true}     what the app shows, read only
-//   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account, "room_id", "tab", "account"}
-//   {"login": "password", "user", "password", "homeserver"}   a login on the shown account (tests with a local server)
+//   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account, "room_id", "tab", "account", "token"}
+//   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
+// The two that add an account (ui add_account, login) also need "token":
+// the text in the dev-commands file, at least kMinToken characters. An
+// empty file, the one `touch` makes, opens neither (audit IPC8): only a
+// caller that can read Rustrx's data folder can add an account.
 //   {"voip": place|answer|hangup|status, "room_id", "invitee", "tone", "aec", "speaker"}
 //   {"cmd": call_start, "room_id", "voice", "skip_lobby"}, {"cmd": refresh_rooms}
 //   {"cmd": dev_ring, "room_id"}         TEST ONLY: a made-up classic call rings
 //                                        (the core's dev_ring), in every process
 namespace DevHook {
 
-// why the request is refused, or "" when it is one of those
-inline QString refusal(const QVariantMap &req)
+static const int kMinToken = 16;
+
+// why the request is refused, or "" when it is one of those; `token` is
+// the dev-commands file's text, trimmed
+inline QString refusal(const QVariantMap &req, const QString &token = QString())
 {
     struct Kind { const char *key; QStringList values; QStringList keys; };
     static const QList<Kind> kinds{
         { "quit", {}, {} },
         { "state", {}, {} },
         { "rooms", {}, {} },
-        { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account" }, { "room_id", "tab", "account" } },
-        { "login", { "password" }, { "user", "password", "homeserver" } },
+        { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account" }, { "room_id", "tab", "account", "token" } },
+        { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "status" }, { "room_id", "invitee", "tone", "aec", "speaker" } },
     };
     // core commands, each with its own keys
@@ -72,6 +79,10 @@ inline QString refusal(const QVariantMap &req)
     for (const QString &k : req.keys())
         if (k != kind && !keys.contains(k))
             return QStringLiteral("not a key of ") + kind + QStringLiteral(": ") + k;
+    const bool addsAccount = kind == QLatin1String("login")
+            || (kind == QLatin1String("ui") && req.value(kind).toString() == QLatin1String("add_account"));
+    if (addsAccount && (token.size() < kMinToken || req.value(QStringLiteral("token")).toString() != token))
+        return QStringLiteral("needs the token in the dev-commands file: ") + kind;
     return QString();
 }
 

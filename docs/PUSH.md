@@ -40,7 +40,12 @@ offered when a distributor is installed).
    to a Matrix push gateway: the push service's own (ntfy has one,
    Mozilla's has not), the UnifiedPush project's public one
    (`matrix.gateway.unifiedpush.org`), or one the user enters. No default,
-   https only, as Xmatic does it.
+   https only, as Xmatic does it. Rustrx asks the push service's host
+   (`/_matrix/push/v1/notify`): its own gateway if it says so, the public
+   one for any other HTTP answer. No answer at all (network, TLS) is asked
+   again 30 s, 2 min and 8 min later; only then the public one is taken,
+   as a guess that is asked about again at the next login and replaced by
+   the push service's own if it answers then (audit 0.8.4 NET-11).
 3. **Pusher.** The core sets an HTTP pusher on the homeserver through
    the SDK, `format: event_id_only`: a push carries a room and an event
    id, never text.

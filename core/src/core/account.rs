@@ -206,7 +206,7 @@ impl Core {
         let data = tokio::fs::read(path).await?;
         let mime = mime_guess::from_path(path).first_or(mime::IMAGE_JPEG);
         client.account().upload_avatar(&mime, data).await?;
-        tokio::fs::remove_file(path).await.ok();
+        super::checks::remove_if_made_for_sending(std::path::Path::new(path)).await;
         // the new picture to the settings page
         self.profile().await
     }

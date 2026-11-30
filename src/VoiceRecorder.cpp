@@ -74,6 +74,8 @@ void VoiceRecorder::start()
             ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QLatin1Char('/') + QLatin1String(Keys::kVoiceDir)
             : m_dir;
     QDir().mkpath(dir);
+    // the user's only (audit SEC14): filesink makes the file with the umask
+    QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     m_path = dir + "/voice-" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".ogg";
     m_error.clear();
     m_samples.store(0);

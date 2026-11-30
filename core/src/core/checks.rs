@@ -140,6 +140,24 @@ pub(crate) fn hard_logout(soft_logout: bool, account_service: Option<bool>, oaut
     !soft_logout && !oauth_session && account_service == Some(false) && refused == Refused::NoRefreshToken
 }
 
+/// A file a command was given, deleted after its upload only when the app
+/// made it for that send: in its outgoing folder (audit FFI-9). A user's
+/// own file, given by a later caller, stays.
+pub(crate) fn made_for_sending(path: &std::path::Path) -> bool {
+    path.is_absolute()
+        && path.parent().and_then(|d| d.file_name()).is_some_and(|n| n == crate::consts::OUTGOING_DIR)
+        && !path.components().any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+/// The removal after an upload, only for such a file.
+pub(crate) async fn remove_if_made_for_sending(path: &std::path::Path) {
+    if made_for_sending(path) {
+        tokio::fs::remove_file(path).await.ok();
+    } else {
+        tracing::warn!("upload: a file outside the outgoing folder kept");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,6 +228,23 @@ mod tests {
         assert_eq!(r.reason, "other_account");
         assert_eq!(r.fields, json!({"got": "@eve:example.org", "wanted": "@anna:example.org"}));
         assert!(other_account(Some("@anna:example.org"), "@anna:evil.example").is_some());
+    }
+
+    /// Only the app's own copies for a send are deleted after the upload.
+    /// Planted-bug: no check (a user's picture given to set_own_avatar
+    /// would go).
+    #[test]
+    fn only_files_made_for_sending_are_deleted() {
+        use std::path::Path;
+        let out = "/home/u/.cache/app/outgoing";
+        assert!(made_for_sending(Path::new(&format!("{out}/avatar-1.jpg"))));
+        assert!(made_for_sending(Path::new(&format!("{out}/1700000000000-thumb.jpg"))));
+        assert!(!made_for_sending(Path::new("/home/u/Pictures/me.jpg")));
+        assert!(!made_for_sending(Path::new("/home/u/Pictures/outgoing")));
+        assert!(!made_for_sending(Path::new(&format!("{out}/../../../Pictures/me.jpg"))));
+        assert!(!made_for_sending(Path::new(&format!("{out}/sub/x.jpg"))));
+        assert!(!made_for_sending(Path::new("outgoing/x.jpg")));
+        assert!(!made_for_sending(Path::new("")));
     }
 
     /// Which ended sessions wipe. Planted-bug: `hard = !soft_logout`

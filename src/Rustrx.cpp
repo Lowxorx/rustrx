@@ -17,6 +17,7 @@
 #include "Rustrx.h"
 #include "NameProof.h"
 #include "DebugLog.h"
+#include "CoreEvent.h"
 #include "DevHook.h"
 #include "Media.h"
 #include "OpenCheck.h"
@@ -974,38 +975,43 @@ QString Rustrx::coreVersion() const
     return QString::fromUtf8(rustrx_version());
 }
 
-// tokio thread: parse here, hand the map to the GUI thread
+// tokio thread: parse here, hand the map to the GUI thread. The map is
+// made before the lock too, which guards only s_instance and the account
+// (audit FFI-7: two big events waited for each other's toVariantMap, each
+// holding a core thread). Nothing thrown leaves (FFI-12).
 void Rustrx::eventCallback(void *ctx, const char *json)
 {
-    const bool perf = Perf::on();
-    QElapsedTimer parse;
-    if (perf)
-        parse.start();
-    const QByteArray raw = QByteArray::fromRawData(json, int(qstrlen(json))); // valid until we return; fromJson copies
-    const QJsonDocument doc = QJsonDocument::fromJson(raw);
-    if (!doc.isObject())
-        return;
-    QMutexLocker lock(&s_lock);
-    Rustrx *self = s_instance;
-    if (!self)
-        return;
-    // whose core it came from: its account (fixed from its start on)
-    QVariantMap ev = doc.object().toVariantMap();
-    ev.insert(QStringLiteral("account"), static_cast<const Account *>(ctx)->key);
-    const QString type = ev.value(QStringLiteral("ev")).toString();
-    if (type == QLatin1String("rooms")) {
-        static QAtomicInt seen;
-        if (!seen.load() && seen.testAndSetRelaxed(0, 1))
-            Perf::mark("rooms_received", -1, QStringLiteral("account=%1").arg(static_cast<const Account *>(ctx)->key));
-    }
-    // the big events carry their size, parse time and arrival for handleEvent's perf: lines
-    if (perf && (type == QLatin1String("rooms") || type == QLatin1String("timeline")
-                 || type == QLatin1String("thread_timeline"))) {
-        ev.insert(QStringLiteral("perf_bytes"), raw.size());
-        ev.insert(QStringLiteral("perf_parse_us"), parse.nsecsElapsed() / 1000);
-        ev.insert(QStringLiteral("perf_rx"), Perf::ms());
-    }
-    self->m_handleEvent.invoke(self, Qt::QueuedConnection, Q_ARG(QVariantMap, ev));
+    CoreEvent::guarded([ctx, json]() {
+        const bool perf = Perf::on();
+        QElapsedTimer parse;
+        if (perf)
+            parse.start();
+        const QByteArray raw = QByteArray::fromRawData(json, int(qstrlen(json))); // valid until we return; fromJson copies
+        QVariantMap ev = CoreEvent::parsed(raw);
+        if (ev.isEmpty())
+            return;
+        const qint64 parseUs = perf ? parse.nsecsElapsed() / 1000 : 0;
+        QMutexLocker lock(&s_lock);
+        Rustrx *self = s_instance;
+        if (!self)
+            return;
+        // whose core it came from: its account (fixed from its start on)
+        ev.insert(QStringLiteral("account"), static_cast<const Account *>(ctx)->key);
+        const QString type = ev.value(QStringLiteral("ev")).toString();
+        if (type == QLatin1String("rooms")) {
+            static QAtomicInt seen;
+            if (!seen.load() && seen.testAndSetRelaxed(0, 1))
+                Perf::mark("rooms_received", -1, QStringLiteral("account=%1").arg(static_cast<const Account *>(ctx)->key));
+        }
+        // the big events carry their size, parse time and arrival for handleEvent's perf: lines
+        if (perf && (type == QLatin1String("rooms") || type == QLatin1String("timeline")
+                     || type == QLatin1String("thread_timeline"))) {
+            ev.insert(QStringLiteral("perf_bytes"), raw.size());
+            ev.insert(QStringLiteral("perf_parse_us"), parseUs);
+            ev.insert(QStringLiteral("perf_rx"), Perf::ms());
+        }
+        self->m_handleEvent.invoke(self, Qt::QueuedConnection, Q_ARG(QVariantMap, ev));
+    });
 }
 
 QString Rustrx::dev(const QString &json)
@@ -1016,7 +1022,7 @@ QString Rustrx::dev(const QString &json)
         return QStringLiteral("{\"error\":\"dev commands are off\"}");
     if (leaving("a dev command"))
         return QStringLiteral("{\"error\":\"leaving\"}");
-    const QVariantMap req = QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap();
+    QVariantMap req = QJsonDocument::fromJson(json.toUtf8()).object().toVariantMap();
     qInfo().noquote() << "dev" << req.value("cmd", req.value("ui", req.keys().value(0))).toString();
     QJsonObject out;
     out["stand_in"] = m_handover.standIn();
@@ -1026,8 +1032,16 @@ QString Rustrx::dev(const QString &json)
         out["error"] = QStringLiteral("the stand-in is running, not the app");
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
-    // only what the test tooling sends (DevHook.h), flag or not
-    const QString refused = DevHook::refusal(req);
+    // only what the test tooling sends (DevHook.h), flag or not; an account
+    // is added only with the file's text as the token
+    QString token;
+    {
+        QFile f(flag);
+        if (f.open(QIODevice::ReadOnly))
+            token = QString::fromUtf8(f.read(256)).trimmed();
+    }
+    const QString refused = DevHook::refusal(req, token);
+    req.remove(QStringLiteral("token"));
     if (!refused.isEmpty()) {
         qWarning().noquote() << "dev: refused," << refused;
         out["error"] = refused;

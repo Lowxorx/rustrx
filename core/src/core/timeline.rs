@@ -709,7 +709,7 @@ impl Core {
                     size,
                 });
             }
-            let _ = tokio::fs::remove_file(&tp).await;
+            super::checks::remove_if_made_for_sending(std::path::Path::new(&tp)).await;
         }
         if let Some(caption) = caption {
             config.caption = Some(TextMessageEventContent::markdown(caption));

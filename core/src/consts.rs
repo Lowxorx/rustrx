@@ -187,6 +187,10 @@ pub(crate) const MEDIA_DIR: &str = "media";
 /// Inside MEDIA_DIR.
 pub(crate) const EMOTE_DIR: &str = "emotes";
 pub(crate) const AVATAR_DIR: &str = "avatars";
+/// The app's folder of files prepared for sending (Keys::kOutgoingDir,
+/// in its cache): the only place whose files a command may delete after
+/// the upload (audit FFI-9).
+pub(crate) const OUTGOING_DIR: &str = "outgoing";
 /// The own picture, inside AVATAR_DIR beside the rooms'.
 pub(crate) const OWN_AVATAR_FILE: &str = "_own.img";
 

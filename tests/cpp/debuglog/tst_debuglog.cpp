@@ -11,6 +11,10 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+// what reached the handler before DebugLog's (the system log's, in the app)
+static QList<QtMsgType> s_journal;
+static void journal(QtMsgType type, const QMessageLogContext &, const QString &) { s_journal << type; }
+
 class TestDebugLog : public QObject
 {
     Q_OBJECT
@@ -66,6 +70,35 @@ private slots:
         QVERIFY(written.contains("GET https://example.org/x?[cut] Bearer [cut]"));
         QVERIFY(!written.contains("PLANTED"));
         f.remove();
+    }
+
+    // Switched off, the system log gets warnings and worse only (audit
+    // SEC11); on, everything. The folder and the file are the user's only
+    // (SEC14). Planted-bug: s_previous called for every line whatever the
+    // switch says. Planted-bug: no setPermissions on the folder.
+    void offKeepsDebugAndInfoOutOfTheSystemLog()
+    {
+        qInstallMessageHandler(journal);
+        DebugLog::install(QStringLiteral("journal"));
+        DebugLog::setEnabled(false);
+        s_journal.clear();
+        qDebug() << "d";
+        qInfo() << "i";
+        qWarning() << "w";
+        qCritical() << "c";
+        const QList<QtMsgType> off = s_journal;
+        DebugLog::setEnabled(true);
+        s_journal.clear();
+        qDebug() << "d";
+        qInfo() << "i";
+        const QList<QtMsgType> on = s_journal;
+        qInstallMessageHandler(nullptr);
+        QCOMPARE(off, (QList<QtMsgType>{ QtWarningMsg, QtCriticalMsg }));
+        QCOMPARE(on, (QList<QtMsgType>{ QtDebugMsg, QtInfoMsg }));
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QLatin1Char('/') + QLatin1String(Keys::kLogDir);
+        QCOMPARE(QFileInfo(dir).permissions() & 0x7077, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        QCOMPARE(QFileInfo(dir + QStringLiteral("/journal.log")).permissions() & 0x7077, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QFile::remove(dir + QStringLiteral("/journal.log"));
     }
 
     // the bundle for the share sheet is made in the folder given (the

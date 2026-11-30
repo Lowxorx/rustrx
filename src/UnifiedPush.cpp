@@ -34,6 +34,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QSharedPointer>
+#include <QTimer>
 #include <QUrl>
 #include <QUuid>
 
@@ -475,6 +476,9 @@ void UnifiedPush::setEnabled(bool on)
 void UnifiedPush::loggedIn()
 {
     m_loggedIn = true;
+    // the common gateway taken without an answer from the push server
+    if (enabled() && m_state.value("gatewayGuess").toBool() && m_state.value("pusherSet").toBool())
+        discoverGateway(true);
     // looked up again (one installed since the start counts); registered
     // with the answer
     m_registerWanted = true;
@@ -575,9 +579,20 @@ void UnifiedPush::pusherSet(const QString &endpoint)
     setStatus(QStringLiteral("active"));
 }
 
+QString UnifiedPush::gatewayFor(bool answered, const QByteArray &body, const QString &probe)
+{
+    if (!answered)
+        return QString();
+    const QJsonObject o = QJsonDocument::fromJson(body).object();
+    const bool own = o.value("unifiedpush").toObject().value("gateway").toString() == QLatin1String("matrix");
+    return own ? probe : QString::fromLatin1(Keys::kCommonGateway);
+}
+
 // the push server's own Matrix gateway where it has one (ntfy does), else
-// the UnifiedPush project's common gateway
-void UnifiedPush::discoverGateway()
+// the UnifiedPush project's common gateway, which then sees room and event
+// ids. No answer at all is asked again a few times first; the common one
+// taken after that is a guess, asked about again at the next login.
+void UnifiedPush::discoverGateway(bool recheck)
 {
     const QUrl endpoint(m_state.value("endpoint").toString());
     QUrl probe;
@@ -588,13 +603,45 @@ void UnifiedPush::discoverGateway()
     if (!m_net)
         m_net = new QNetworkAccessManager(this);
     QNetworkReply *reply = m_net->get(QNetworkRequest(probe));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, probe]() {
+    const QString host = endpoint.host();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, probe, recheck, host]() {
         reply->deleteLater();
-        const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
-        const bool own = o.value("unifiedpush").toObject().value("gateway").toString() == QLatin1String("matrix");
-        const QString gateway = own ? probe.toString() : QString::fromLatin1(Keys::kCommonGateway);
-        qInfo().noquote() << "push: gateway" << QUrl(gateway).host() << (own ? "(the push server's)" : "(common)");
+        // the endpoint moved to another push server meanwhile
+        if (QUrl(m_state.value("endpoint").toString()).host() != host)
+            return;
+        const bool answered = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
+        QString gateway = gatewayFor(answered, reply->readAll(), probe.toString());
+        if (recheck) {
+            // only the push server's own gateway is worth a new pusher
+            if (gateway != probe.toString() || !m_state.value("gatewayGuess").toBool())
+                return;
+            qInfo().noquote() << "push: gateway" << probe.host() << "(the push server's), was a guess";
+            // the pusher is set anew over the old one (same pushkey);
+            // pusherSet stays, so push counts as active throughout
+            m_state.insert("gateway", gateway);
+            m_state.remove("gatewayGuess");
+            save();
+            emit command({ { "cmd", "push_set" }, { "endpoint", m_state.value("endpoint") }, { "gateway", gateway },
+                           { "lang", QLocale().name().left(2) } });
+            return;
+        }
+        if (gateway.isEmpty() && m_probeTries < Keys::kGatewayProbeRetries) {
+            const int wait = Keys::kGatewayProbeRetryMs << (2 * m_probeTries++);
+            qInfo().noquote() << "push: gateway probe without an answer, again in" << wait / 1000 << "s";
+            QTimer::singleShot(wait, this, [this]() { setPusherIfNeeded(); });
+            return;
+        }
+        m_probeTries = 0;
+        const bool guess = gateway.isEmpty();
+        if (guess)
+            gateway = QString::fromLatin1(Keys::kCommonGateway);
+        qInfo().noquote() << "push: gateway" << QUrl(gateway).host()
+                          << (gateway == probe.toString() ? "(the push server's)" : guess ? "(common, a guess)" : "(common)");
         m_state.insert("gateway", gateway);
+        if (guess)
+            m_state.insert("gatewayGuess", true);
+        else
+            m_state.remove("gatewayGuess");
         save();
         setPusherIfNeeded();
     });
@@ -626,8 +673,10 @@ QVariantMap UnifiedPush::newEndpoint(const QVariantMap &args)
         m_state.insert("endpoint", endpoint);
         m_state.remove("pusherSet");
         // a new push server may have its own gateway
-        if (QUrl(old).host() != QUrl(endpoint).host())
+        if (QUrl(old).host() != QUrl(endpoint).host()) {
             m_state.remove("gateway");
+            m_state.remove("gatewayGuess");
+        }
         save();
         qInfo() << "push: new endpoint," << endpoint.size() << "bytes";
     }

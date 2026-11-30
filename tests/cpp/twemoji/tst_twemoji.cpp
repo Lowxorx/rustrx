@@ -260,13 +260,19 @@ private slots:
         QTest::newRow("http") << U("see http://a.b/c ok") << U("see ") + a("http://a.b/c") + U(" ok");
         QTest::newRow("https") << U("https://a.b") << a("https://a.b");
         QTest::newRow("matrix") << U("matrix:r/x:y.z") << a("matrix:r/x:y.z");
-        QTest::newRow("query, & escaped in href") << U("http://a/?x=1&y=2") << a("http://a/?x=1&amp;y=2");
+        // the href as typed, the text escaped (audit UC11). Planted-bug:
+        // the href from the escaped text again (it opened "&amp;y=2")
+        QTest::newRow("query, & as typed in href") << U("http://a/?x=1&y=2") << U("<a href=\"http://a/?x=1&y=2\">http://a/?x=1&amp;y=2</a>");
+        // a bare address ending in "&": the ";" of its "&amp;" was cut as
+        // a trailing mark, which left "&amp" in the link. Planted-bug: no
+        // check for the cut entity
+        QTest::newRow("bare, & at the end") << U("see e.org/?a=1&") << U("see <a href=\"https://e.org/?a=1\">e.org/?a=1</a>&amp;");
         QTest::newRow("two links") << U("http://a http://b") << a("http://a") + U(" ") + a("http://b");
         QTest::newRow("newline ends link, becomes br") << U("http://a\nb") << a("http://a") + U("<br>b");
         QTest::newRow("only newlines") << U("\n\n") << U("<br><br>");
         // the escaping comes first: a "<" after an address is "&lt;" by then
         // and is taken into the link, as the JavaScript did
-        QTest::newRow("lt after link") << U("http://a<b") << a("http://a&lt;b");
+        QTest::newRow("lt after link") << U("http://a<b") << U("<a href=\"http://a%3Cb\">http://a&lt;b</a>");
         QTest::newRow("in a word") << U("xhttp://a") << U("x") + a("http://a");
     }
     void linkified()

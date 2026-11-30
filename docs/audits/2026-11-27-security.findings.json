@@ -1,7 +1,7 @@
 {
  "audit": "2026-11-27 security (0.8.4)",
  "date": "2026-11-27",
- "baseline": "3204fa2 (0.8.3); fixes on main up to b0d9102",
+ "baseline": "3204fa2 (0.8.3); fixes on main up to b0d9102; 0.8.6 follow-up of the open items on 2026-11-30 at dbd2372",
  "method": "LLM agents under the author's direction, not independent review: five read-only agents (IPC, network, secrets, FFI, content) at 3204fa2, with the SDK, lipstick, sailjail, sailfish-secrets and Qt 5.6 sources and the Sailfish OS 5.1 SDK target and a 5.1 port image; host harnesses for the HTML path, Mp4 (ASan/UBSan) and the QR decoder; cargo audit and cargo deny. No device for the analysis. Invisible fixes 67019c7, the author's decisions a5266e1 and 5131d6c, corrections c8de0de, 4833d40, b0d9102. Report ids are kept (IPC, NET, SEC, FFI, UC); findings about the platform itself went to Jolla separately and are not listed; UC15 had no id in its report; the author's decisions are DEC1 to DEC25. See 2026-11-27-security.md.",
  "findings": [
   {
@@ -56,7 +56,7 @@
    "id": "IPC7",
    "severity": "low",
    "area": "links from other apps (JoinPage.qml, RoomPage.qml)",
-   "status": "PARTLY: a link from another app opens the join page with Look up (5131d6c, DEC9); a joined room opened from outside (a link, a notification action) still sends its read receipt without a touch",
+   "status": "PARTLY: a link from another app opens the join page with Look up (5131d6c, DEC9); a joined room opened from outside (a link, a notification action) still sends its read receipt without a touch. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; holding the receipt would leave the room unread, so it is with the author",
    "summary": "A matrix: or matrix.to link from another app made the homeserver look the room up at once; a joined room opened that way was marked read.",
    "test": ""
   },
@@ -64,9 +64,9 @@
    "id": "IPC8",
    "severity": "info",
    "area": "dev hook (DevHook.h, Rustrx.cpp)",
-   "status": "OPEN: the dev-commands file alone still opens a password login and the add-account page (for local-server tests); no build flag or token yet. The I9 ledger entry of 2026-11-16 is older than that allowlist",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30) in part: the password login and the add-account page need the dev-commands file's text as \"token\" (at least 16 characters), so an empty flag file opens neither; a caller that can read the data folder reads the token too, so the hole is narrowed, not closed; a build flag that compiles dev() out is the author's option. The I9 entry of 2026-11-16 is corrected",
    "summary": "With the flag file present, any unsandboxed caller can read the room list, log in a second account with a password, and place or answer calls.",
-   "test": "test_dev_hook_takes_only_the_test_commands (core commands only)"
+   "test": "tests/cpp/devhook addingAnAccountNeedsTheToken; test_dev_hook_takes_only_the_test_commands"
   },
   {
    "id": "IPC11",
@@ -152,7 +152,7 @@
    "id": "NET-10",
    "severity": "info",
    "area": "OAuth loopback (session.rs)",
-   "status": "OPEN: no fix needed (state and PKCE are the SDK's, a code cannot be injected); a local process can still end the login and set the error text shown",
+   "status": "OPEN: no fix needed (state and PKCE are the SDK's, a code cannot be injected); a local process can still end the login and set the error text shown. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; a fixed text instead of the raw error is a new string, with the author",
    "summary": "A local process can answer the loopback first with an error of its choosing.",
    "test": ""
   },
@@ -160,9 +160,9 @@
    "id": "NET-11",
    "severity": "info",
    "area": "push gateway (UnifiedPush.cpp)",
-   "status": "OPEN: any probe failure, a network error included, still falls back to the common gateway and stays",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): only an HTTP answer decides the gateway; no answer is asked again after 30 s, 2 min and 8 min, then the common gateway is taken as a guess and the push server asked again at the next login (UnifiedPush::gatewayFor)",
    "summary": "With event_id_only the gateway learns room and event ids and timing; the common gateway is a third party.",
-   "test": ""
+   "test": "tests/cpp/unifiedpush gatewayByTheProbesAnswer"
   },
   {
    "id": "NET-12",
@@ -208,7 +208,7 @@
    "id": "SEC4",
    "severity": "low",
    "area": "plaintext outside the store (VoiceRecorder.cpp, Media.cpp, media/)",
-   "status": "PARTLY: sent voice messages and outgoing copies swept (67019c7); decrypted media/, emotes, avatars and notification icons stay outside the store's encryption, by design since CB8",
+   "status": "PARTLY: sent voice messages and outgoing copies swept (67019c7); decrypted media/, emotes, avatars and notification icons stay outside the store's encryption, by design since CB8. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; encrypting media/ (L, costs the CB8 speed-up) is with the author",
    "summary": "Received E2EE media, every sent voice message and the logs sat outside the store's encryption.",
    "test": ""
   },
@@ -256,9 +256,9 @@
    "id": "SEC11",
    "severity": "info",
    "area": "journal (DebugLog.cpp)",
-   "status": "OPEN: the switch still gates only the file",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): with the debug log off, debug and info lines no longer reach the journal; warnings and worse still do",
    "summary": "With the debug log off, the same lines still go to the system journal.",
-   "test": ""
+   "test": "tests/cpp/debuglog offKeepsDebugAndInfoOutOfTheSystemLog"
   },
   {
    "id": "SEC12",
@@ -280,9 +280,9 @@
    "id": "SEC14",
    "severity": "info",
    "area": "file modes",
-   "status": "OPEN: not a problem (all apps run as one user; sailjail's whitelists are the boundary); 0600 for logs and voice/ not done",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): logs/ 0700 with its files 0600, cache/voice/ 0700; tidiness only (all apps run as one user)",
    "summary": "Only session.json, push.json, share copies and stripped videos are 0600.",
-   "test": ""
+   "test": "tests/cpp/debuglog offKeepsDebugAndInfoOutOfTheSystemLog (the modes)"
   },
   {
    "id": "FFI-1",
@@ -304,9 +304,9 @@
    "id": "FFI-3",
    "severity": "low",
    "area": "media downloads (MessageDelegate.qml, media_cache.rs)",
-   "status": "PARTLY: a picture, sticker or GIF over 20 MB by its event loads at a tap, \"Large file, tap to load\", and media/ is swept again after every 50 MB written (5131d6c, DEC20); the size is the sender's claim (no hard byte limit), avatars/ is not swept by age",
+   "status": "PARTLY: a picture, sticker or GIF over 20 MB by its event loads at a tap (5131d6c, DEC20), and media/ is swept again after every 50 MB written. 0.8.6 follow-up (2026-11-30): avatars/ sender pictures no room uses are swept after 30 days, once per run (sweep_sender_avatars); the size is still the sender's claim and an event without a size is fetched as before: a hard byte limit needs a download of Rustrx's own, with the author",
    "summary": "Media downloads had no size limit, the media/ sweep ran once per process and avatars/ never.",
-   "test": "core tests in media_cache.rs"
+   "test": "core tests in media_cache.rs, old_unused_sender_pictures_go"
   },
   {
    "id": "FFI-4",
@@ -339,49 +339,49 @@
    "id": "FFI-7",
    "severity": "low",
    "area": "shared runtime (lib.rs)",
-   "status": "OPEN: reasoned, not measured",
+   "status": "PARTLY 0.8.6 follow-up (2026-11-30): toVariantMap now runs before s_lock too (the JSON parse already did); the lock guards only the instance, the account and the invoke; the two workers under remote load are still not measured, and a third worker or a read_by cap (visible) is with the author",
    "summary": "Two workers; the callback's JSON parse and toVariantMap run on them under a global lock, so a flood of remote data could starve other work.",
-   "test": ""
+   "test": "test_core_events_parse_outside_the_lock_and_throw_nothing"
   },
   {
    "id": "FFI-8",
    "severity": "info",
    "area": "panic hook (lib.rs)",
-   "status": "OPEN: the payload is still logged (the line passes redact.rs)",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): the hook logs the place and the first 40 characters of the message, cut by characters; the whole message only with RUSTRX_LOG (panic_line, lib.rs)",
    "summary": "A panic message can quote values one day; the hook logs it whole.",
-   "test": ""
+   "test": "core test a_panic_line_names_the_place_and_cuts_the_text"
   },
   {
    "id": "FFI-9",
    "severity": "info",
    "area": "commands that delete their input (timeline.rs, rooms.rs, account.rs)",
-   "status": "OPEN: the paths are made by C++ today",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): the file is deleted after the upload only inside the app's outgoing folder (checks::made_for_sending), else kept with a warning",
    "summary": "send_file deletes thumb_path and the avatar commands their path after upload; a future caller with a user's file would delete it.",
-   "test": ""
+   "test": "core test only_files_made_for_sending_are_deleted; test_only_the_apps_own_copies_are_deleted_after_an_upload"
   },
   {
    "id": "FFI-10",
    "severity": "info",
    "area": "event size (Rustrx.cpp)",
-   "status": "OPEN: eventCallback still returns without a word when fromJson fails",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): an event that does not parse is dropped with a warning giving its size (CoreEvent::parsed, src/CoreEvent.h)",
    "summary": "An event above Qt 5.6's JSON limit (128 MiB) vanishes silently.",
-   "test": ""
+   "test": "tests/cpp/coreevent anEventThatDoesNotParseIsLogged"
   },
   {
    "id": "FFI-11",
    "severity": "info",
    "area": "dependencies (Cargo.lock)",
-   "status": "PARTLY: url 2.5.9 (67019c7); the SQLite advisory needs an SDK update (not reachable: Rustrx opens only its own stores); no deny.toml or CI step",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30) in part: core/deny.toml and a cargo deny job in nightly.yml; curve25519-dalek 5.1.0 for RUSTSEC-2026-0620 (AVX-512 backend, not built for aarch64), found at HEAD; url 2.5.9 (67019c7); the SQLite advisory is ignored in deny.toml with its reason and still needs an SDK update; the unmaintained crates are the SDK's",
    "summary": "cargo audit: an SQLite advisory and a url advisory, neither path reachable; four unmaintained crates.",
-   "test": ""
+   "test": "cargo deny check: advisories ok, bans ok, licenses ok, sources ok (e15, cargo-deny 0.22.1)"
   },
   {
    "id": "FFI-12",
    "severity": "info",
    "area": "callback contract (lib.rs, Rustrx.cpp)",
-   "status": "OPEN: no catch around the callback body; the guide names the synchronous case",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): the callback body runs inside CoreEvent::guarded, noexcept with a catch (...); the guide names the synchronous case",
    "summary": "Events also fire synchronously on the calling thread; a C++ exception in the callback would unwind through Rust frames.",
-   "test": ""
+   "test": "tests/cpp/coreevent nothingThrownLeaves; test_core_events_parse_outside_the_lock_and_throw_nothing"
   },
   {
    "id": "FFI-13",
@@ -470,25 +470,25 @@
    "id": "UC10",
    "severity": "info",
    "area": "StyledText text (TimelineModel.cpp)",
-   "status": "OPEN: a bare & still passes; no injection (what an entity makes is always text)",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): a bare & between tags is escaped, one that starts a named entity stays; img alt and title decoded, then escaped whole",
    "summary": "A bare & passes into StyledText; Qt reads to the next ; or space, so a sender can garble their own message.",
-   "test": ""
+   "test": "tests/cpp/renderhtml auditUC10BareAmpersand"
   },
   {
    "id": "UC11",
    "severity": "info",
    "area": "hrefs (Twemoji.cpp, TimelineModel.cpp)",
-   "status": "OPEN: &amp; is not decoded in hrefs (the link check compares both forms)",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): attribute values have their entities decoded; linkified takes the href from the text as typed; hrefSafe also encodes < and >",
    "summary": "The opened URL keeps &amp;, so it differs from the one sent, and a matrix: link loses every via after the first.",
-   "test": ""
+   "test": "tests/cpp/renderhtml linkSchemes, linkAttributes; tests/cpp/twemoji linkified; tests/cpp/golden (fourth intended change)"
   },
   {
    "id": "UC12",
    "severity": "info",
    "area": "HTML attributes (TimelineModel.cpp)",
-   "status": "OPEN: the first textual attribute match and the greedy <mx-reply> removal are as they were",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30): attribute() reads a tag as HTML does (quoted values never read for names, the first of a name counts, bare values taken); every mx-reply element removed to its own close, nested ones inside, an unclosed one kept as before",
    "summary": "A sender can show Rustrx users another link or text than other clients show.",
-   "test": ""
+   "test": "tests/cpp/renderhtml linkAttributes, replyFallback, auditUC12Attributes"
   },
   {
    "id": "UC13",

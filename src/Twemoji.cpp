@@ -322,12 +322,15 @@ QString escaped(const QString &text, bool greater)
 }
 
 // An address for inside href="...": a quote in it would end the value
-// and start a second href, and StyledText takes the last one.
+// and start a second href, and StyledText takes the last one; "<" and ">"
+// could end the tag (an href is decoded since audit UC11, so "&gt;" is one).
 QString hrefSafe(const QString &url)
 {
     QString out = url;
     out.replace(QLatin1Char('"'), QLatin1String("%22"));
     out.replace(QLatin1Char('\''), QLatin1String("%27"));
+    out.replace(QLatin1Char('<'), QLatin1String("%3C"));
+    out.replace(QLatin1Char('>'), QLatin1String("%3E"));
     return out;
 }
 
@@ -348,9 +351,24 @@ QString linkified(const QString &text)
             ++i;
             continue;
         }
+        // an address ending in "&" lost the entity's ";" to the trailing
+        // marks: the "&amp" goes back to the text
+        for (const QLatin1String cut : { QLatin1String("&amp"), QLatin1String("&lt"), QLatin1String("&gt") }) {
+            if (end - i > cut.size() && s.midRef(end - cut.size(), cut.size()) == cut) {
+                end -= cut.size();
+                href.chop(cut.size());
+                break;
+            }
+        }
         const QString url = s.mid(i, end - i);
         out += s.midRef(last, i - last);
-        out += QLatin1String("<a href=\"") + hrefSafe(href) + QLatin1String("\">") + url + QLatin1String("</a>");
+        // the href as typed, not as escaped for the text (audit UC11: it
+        // opened "...&amp;b=2")
+        QString typed = href;
+        typed.replace(QLatin1String("&lt;"), QLatin1String("<"));
+        typed.replace(QLatin1String("&gt;"), QLatin1String(">"));
+        typed.replace(QLatin1String("&amp;"), QLatin1String("&"));
+        out += QLatin1String("<a href=\"") + hrefSafe(typed) + QLatin1String("\">") + url + QLatin1String("</a>");
         i = last = end;
     }
     out += s.midRef(last);

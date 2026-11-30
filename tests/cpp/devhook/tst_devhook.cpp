@@ -14,9 +14,11 @@ class TestDevHook : public QObject
 {
     Q_OBJECT
 
-    static QString refusal(const char *json)
+    static constexpr const char *kToken = "0123456789abcdef0123";
+
+    static QString refusal(const char *json, const QString &token = QString::fromLatin1(kToken))
     {
-        return DevHook::refusal(QJsonDocument::fromJson(QByteArray(json)).object().toVariantMap());
+        return DevHook::refusal(QJsonDocument::fromJson(QByteArray(json)).object().toVariantMap(), token);
     }
 
 private slots:
@@ -35,8 +37,8 @@ private slots:
                  "{\"ui\":\"back\"}",
                  "{\"ui\":\"verify_notice\"}",
                  "{\"ui\":\"show_account\",\"account\":1}",
-                 "{\"ui\":\"add_account\"}",
-                 "{\"login\":\"password\",\"user\":\"@a:example.org\",\"password\":\"x\",\"homeserver\":\"http://h:1\"}",
+                 "{\"ui\":\"add_account\",\"token\":\"0123456789abcdef0123\"}",
+                 "{\"login\":\"password\",\"user\":\"@a:example.org\",\"password\":\"x\",\"homeserver\":\"http://h:1\",\"token\":\"0123456789abcdef0123\"}",
                  "{\"cmd\":\"call_start\",\"room_id\":\"!r:example.org\",\"skip_lobby\":true}",
                  "{\"cmd\":\"refresh_rooms\"}",
                  "{\"cmd\":\"dev_ring\",\"room_id\":\"!r:example.org\"}",
@@ -87,6 +89,36 @@ private slots:
     {
         QFETCH(QString, json);
         QVERIFY(!refusal(json.toLatin1().constData()).isEmpty());
+    }
+
+    // The two that add an account need the file's text (audit IPC8).
+    // Planted-bug: no token check (an empty file, as `touch` makes it,
+    // let any caller log in a second account). Planted-bug: "" == ""
+    // (an empty file and no token in the request pass).
+    void addingAnAccountNeedsTheToken_data()
+    {
+        QTest::addColumn<QString>("json");
+        QTest::addColumn<QString>("token");
+        const QString good = QString::fromLatin1(kToken);
+        QTest::newRow("add_account, no token") << QStringLiteral("{\"ui\":\"add_account\"}") << good;
+        QTest::newRow("login, no token") << QStringLiteral("{\"login\":\"password\",\"user\":\"@a:e\",\"password\":\"x\"}") << good;
+        QTest::newRow("wrong token") << QStringLiteral("{\"ui\":\"add_account\",\"token\":\"0123456789abcdef0124\"}") << good;
+        QTest::newRow("empty file, empty token") << QStringLiteral("{\"ui\":\"add_account\",\"token\":\"\"}") << QString();
+        QTest::newRow("empty file, no token") << QStringLiteral("{\"login\":\"password\"}") << QString();
+        QTest::newRow("short file") << QStringLiteral("{\"ui\":\"add_account\",\"token\":\"abc\"}") << QStringLiteral("abc");
+    }
+    void addingAnAccountNeedsTheToken()
+    {
+        QFETCH(QString, json);
+        QFETCH(QString, token);
+        QVERIFY(!refusal(json.toLatin1().constData(), token).isEmpty());
+    }
+
+    // the rest needs no token: the tooling's requests with an empty file
+    void theRestNeedsNoToken()
+    {
+        for (const char *j : { "{\"state\":true}", "{\"ui\":\"open_room\",\"room_id\":\"!r:e\"}", "{\"cmd\":\"refresh_rooms\"}", "{\"voip\":\"status\"}" })
+            QCOMPARE(refusal(j, QString()), QString());
     }
 };
 

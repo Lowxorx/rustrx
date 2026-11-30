@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# cargo deny check, against Cargo.lock (no build needed; audit FFI-11).
+# The nightly workflow runs it; locally: cd core && cargo deny check
+
+[graph]
+# the releases (aarch64) and the tests (x86_64)
+targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+
+[advisories]
+version = 2
+yanked = "deny"
+# an unmaintained crate is an error only for our own crate; the SDK's
+# (anymap2, chrono, derivative in 0.19.1) come with an SDK update
+unmaintained = "workspace"
+ignore = [
+    # SQLite before 3.54.0 with a crafted -wal file of another page size.
+    # Rustrx opens only its own stores in its data folder; the fix needs
+    # libsqlite3-sys 0.39, which matrix-sdk-sqlite 0.19.1 does not allow.
+    { id = "RUSTSEC-2026-0459", reason = "not reachable: only own stores are opened; needs an SDK update" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+# what the tree has today, each compatible with GPL-3.0-or-later; a new
+# licence in the tree fails the check until it is looked at and added
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "GPL-3.0-or-later",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[bans]
+# two generations of the RustCrypto and rand stacks come with the SDK
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

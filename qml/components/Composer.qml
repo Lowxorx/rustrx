@@ -569,7 +569,7 @@ Column {
         return ""
     }
     function commandSuggestions() {
-        var found = Completion.commandMatches(commandQuery, Commands.table, function (c) { return composer.offered(c) }, Tunables.mentionSuggestions)
+        var found = Completion.commandMatches(commandQuery, Commands.table, function (c) { return composer.offered(c) }, Commands.table.length)
         var out = []
         for (var i = 0; i < found.length; i++)
             out.push({ kind: "command", command: found[i].name, name: "/" + found[i].name, info: commandText(found[i].name) })
@@ -622,7 +622,17 @@ Column {
         onNewlinePressed: composer.insert("\n")
         onEditLastPressed: composer.editLast()
     }
+    // the suggestions; a long list (the "/" commands) scrolls, at most
+    // Tunables.suggestionRowsShown rows high (the author)
+    SilicaFlickable {
+        width: parent.width
+        height: Math.min(suggestionColumn.height, Theme.itemSizeSmall * Tunables.suggestionRowsShown)
+        contentHeight: suggestionColumn.height
+        clip: true
+        interactive: contentHeight > height
+        VerticalScrollDecorator { }
     Column {
+        id: suggestionColumn
         width: parent.width
         Repeater {
             model: composer.suggestions()
@@ -663,6 +673,7 @@ Column {
                 }
             }
         }
+    }
     }
 
     // the message replied to, edited or reacted to: tap it or the clear

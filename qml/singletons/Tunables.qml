@@ -125,6 +125,8 @@ QtObject {
     // emoji offered while typing ":" and a name (rooms after "#" take the
     // mentions' number)
     readonly property int emojiSuggestions: 5
+    // rows of suggestions shown above the message field before the list scrolls
+    readonly property int suggestionRowsShown: 7
     // people offered in the invite dialog while typing
     readonly property int inviteContactsMax: 8
     // lines of a quoted message

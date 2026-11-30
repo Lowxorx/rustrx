@@ -764,7 +764,7 @@ def test_room_reads_only_what_was_shown():
         assert need in gate, need
     assert "Qt.application.active" in read("qml/harbour-rustrx.qml").split("property bool mainActive:")[1].split("\n\n")[0]
     scan = _qml_function(page, "scanRead")
-    assert scan.index("if (!readingNow()) return") < scan.index("readTo(")
+    assert scan.index("!readingNow()) return") < scan.index("readTo(")
     send = _qml_function(page, "sendReceipt")
     assert "Qt.application" not in send
     senders = [m.start() for m in re.finditer(r"app\.markRead\(", page)]
@@ -1056,6 +1056,53 @@ def test_links_from_other_apps_look_up_only_at_the_button():
     done = j[j.index("Component.onCompleted:"):].split("\n")[0]
     assert "if (!lookFirst) look()" in done, done
     assert 'qsTrId("rustrx-bt-look-up")' in j and "onClicked: page.look()" in j
+
+
+def test_a_room_opened_by_another_apps_link_reads_only_after_a_touch():
+    """A joined room opened by a link from another app sends no read
+    receipt before the first press or flick on its chat (audit IPC7): the
+    flag goes from openMatrixUri through showRoom (its retry too, and a
+    room already open) to the page, both receipt paths wait for it, and
+    the touch lets reading start at once. Planted-bug: readOnArrival or
+    scanRead without the gate, the retry dropping the flag, or touched()
+    not reading what is shown."""
+    s = code(ROOT / "qml/harbour-rustrx.qml")
+    assert "showRoom(id, outside === true)" in s
+    assert "app.showRoom(app.pendingRoom, app.pendingRoomHeld)" in s
+    show = s[s.index("function showRoom(roomId, held)"):]
+    show = show[:show.index("\n    }\n")]
+    assert show.count("pendingRoomHeld = held") == 2, show
+    assert "pendingRoomHeld = false" in show and "receiptHeld: held" in show
+    assert "open.holdUntilTouch()" in show
+    r = code(ROOT / "qml/pages/RoomPage.qml")
+    arrival = r[r.index("function readOnArrival()"):]
+    arrival = arrival[:arrival.index("\n    }\n")]
+    assert "!receiptHeld" in arrival.split("queueReceipt")[0], arrival
+    scan = r[r.index("function scanRead()"):]
+    assert "if (receiptHeld || !readingNow()) return" in scan[:scan.index("\n    }\n")]
+    touched = r[r.index("function touched()"):]
+    touched = touched[:touched.index("\n    }\n")]
+    assert "receiptHeld = false" in touched and "readOnArrival()" in touched, touched
+    assert "page.touched()" in r[r.index("onMovementStarted:"):].split("\n")[0]
+    area = r[r.index("enabled: page.receiptHeld"):]
+    assert "onPressed: { mouse.accepted = false; page.touched() }" in area.split("\n    }")[0]
+
+
+def test_every_refusal_of_the_core_is_worded_by_the_login_page():
+    """Each `reason` checks.rs sets has its own text in loginErrorText, so
+    no refusal falls back to the core's message (for login_interrupted,
+    NET-10, that would be text another app chose; the core sends a fixed
+    one, but the page must not rely on it). Planted-bug: the
+    login_interrupted line gone, or its text missing from the .ts."""
+    reasons = re.findall(r'reason: "([a-z_]+)"', read("core/src/core/checks.rs"))
+    assert "login_interrupted" in reasons, reasons
+    s = code(ROOT / "qml/harbour-rustrx.qml")
+    words = s[s.index("function loginErrorText("):]
+    words = words[:words.index("\n    }\n")]
+    for r in reasons:
+        assert 'd.reason === "%s") return qsTrId(' % r in words, r
+    ts = read("translations/harbour-rustrx.ts")
+    assert '<message id="rustrx-la-login-interrupted">' in ts
 
 
 def test_large_files_load_only_at_a_tap():

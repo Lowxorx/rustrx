@@ -3739,6 +3739,11 @@
         <extracomment>%1 the account the browser logged in, %2 the Matrix ID typed</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-login-interrupted">
+        <source>The login in the browser was interrupted. Please try again.</source>
+        <extracomment>Login page, red, when the browser login ended with an error (another app can cause it)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-link-foreign-page">
         <source>The new device sent a page that is not your server&apos;s (%1). Nothing was linked.</source>
         <extracomment>%1 the host of the page the new device sent</extracomment>

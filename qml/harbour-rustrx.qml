@@ -592,7 +592,7 @@ ApplicationWindow {
         property int tries
         onTriggered: {
             if (!app.pendingRoom.length || ++tries > Tunables.retryMaxTries) { stop(); tries = 0; return }
-            if (!pageStack.busy) app.showRoom(app.pendingRoom)
+            if (!pageStack.busy) app.showRoom(app.pendingRoom, app.pendingRoomHeld)
         }
     }
 
@@ -800,6 +800,11 @@ ApplicationWindow {
         //: %1 the account the browser logged in, %2 the Matrix ID typed
         //% "The browser logged in %1, not %2. That login was undone, try again."
         if (d.reason === "other_account") return qsTrId("rustrx-la-login-other-account").arg(d.got || "").arg(d.wanted || "")
+        // the loopback answered with an error, whose text another app can
+        // choose; the core logs it (NET-10)
+        //: Login page, red, when the browser login ended with an error (another app can cause it)
+        //% "The login in the browser was interrupted. Please try again."
+        if (d.reason === "login_interrupted") return qsTrId("rustrx-la-login-interrupted")
         return message
     }
 
@@ -882,7 +887,8 @@ ApplicationWindow {
     // matrix:r/alias:server, matrix:roomid/id:server, matrix:u/user:server
     // (MSC2312) and https://matrix.to/#/<id or alias>; false when it is neither.
     // From another app (outside): a room not joined is looked up only at
-    // the join page's Look up, as the lookup tells the room's server (IPC7)
+    // the join page's Look up, as the lookup tells the room's server, and a
+    // joined one sends no read receipt before the first touch (IPC7)
     function openMatrixUri(uri, outside) {
         var id = ""
         var m = /^matrix:(r|roomid|u)\/([^?#]+)/.exec(uri)
@@ -915,7 +921,7 @@ ApplicationWindow {
             if (rustrx.roomInfo(id).is_space)
                 pageStack.push(Qt.resolvedUrl("pages/SpacePage.qml"), { spaceId: id, spaceName: rustrx.roomInfo(id).name })
             else
-                showRoom(id)
+                showRoom(id, outside === true)
         } else {
             // an alias, or a room or space we are not in: what it is first,
             // then join or ask to join
@@ -995,6 +1001,8 @@ ApplicationWindow {
 
     // a room asked for before the main page is up (the app started from a notification)
     property string pendingRoom
+    // and whether it came by another app's link: its receipt waits for a touch (IPC7)
+    property bool pendingRoomHeld
     // a call's page, wherever the call was started (the room's page, a dev
     // command); and the dev commands meant for the UI (Rustrx::dev)
     Connections {
@@ -1147,13 +1155,21 @@ ApplicationWindow {
         }
     }
 
-    function showRoom(roomId) {
-        if (rustrx.openRoomId === roomId) return
+    // held: opened by another app's link, no read receipt before the
+    // user's first touch in the room (IPC7)
+    function showRoom(roomId, held) {
+        held = held === true
+        if (rustrx.openRoomId === roomId) {
+            var open = held && pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            if (open) open.holdUntilTouch()
+            return
+        }
         // its account is still coming to the front
-        if (switchingAccount) { pendingRoom = roomId; pendingRoomRetry.restart(); return }
+        if (switchingAccount) { pendingRoom = roomId; pendingRoomHeld = held; pendingRoomRetry.restart(); return }
         var main = pageStack.find(function (p) { return p.objectName === "main" })
-        if (!main || !rustrx.roomInfo(roomId).name) { pendingRoom = roomId; pendingRoomRetry.restart(); return }
+        if (!main || !rustrx.roomInfo(roomId).name) { pendingRoom = roomId; pendingRoomHeld = held; pendingRoomRetry.restart(); return }
         pendingRoom = ""
+        pendingRoomHeld = false
         pageStack.pop(main, PageStackAction.Immediate)
         // an invitation is answered in the list: its tab, where it sits on top
         var info = rustrx.roomInfo(roomId)
@@ -1164,7 +1180,7 @@ ApplicationWindow {
         }
         rustrx.perf("room_push")
         pageStack.push(Qt.resolvedUrl("pages/RoomPage.qml"),
-                       { roomId: roomId, roomName: rustrx.roomInfo(roomId).name || "" }, PageStackAction.Immediate)
+                       { roomId: roomId, roomName: rustrx.roomInfo(roomId).name || "", receiptHeld: held }, PageStackAction.Immediate)
         // a call's page went with the pop: back on top of the room
         if (rustrx.voip.state !== "idle") showVoip()
     }

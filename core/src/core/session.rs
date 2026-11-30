@@ -1277,7 +1277,15 @@ impl Core {
                     bail!("login cancelled")
                 }
             };
-            client.oauth().finish_login(query.into()).await.map_err(|e| anyhow!("{e}"))?;
+            // an error answer's text is whoever answered the loopback's
+            // (NET-10): the log has it, the page its own words
+            client.oauth().finish_login(query.into()).await.map_err(|e| match super::checks::interrupted_login(&e) {
+                Some(r) => {
+                    tracing::warn!("oauth: the browser login ended with an error: {e}");
+                    anyhow::Error::new(r)
+                }
+                None => anyhow!("{e}"),
+            })?;
             let client = self.typed_account_or_undo(client, user.as_deref(), kept).await?;
             std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
             std::fs::remove_file(self.relogin_path()).ok();

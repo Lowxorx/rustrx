@@ -144,6 +144,20 @@ Page {
     property string readUpTo
     // a jump went past unread messages: no receipts until they are in view
     property bool readHeld
+    // opened by another app's link (app.showRoom): no receipt until the
+    // user's first press or flick on the chat; left untouched, the room
+    // stays unread (audit IPC7)
+    property bool receiptHeld
+    function holdUntilTouch() {
+        receiptHeld = true
+        markReadTimer.stop()
+        markReadTimer.queued = false
+    }
+    function touched() {
+        if (!receiptHeld) return
+        receiptHeld = false
+        readOnArrival()
+    }
 
     function readingNow() {
         return positioned && !readHeld && status === PageStatus.Active && inTimeline
@@ -177,7 +191,7 @@ Page {
     // the room opened, its messages changed, back from the cover
     function readOnArrival() {
         if (!positioned) return
-        if (!app.readWhenShown && inTimeline && status === PageStatus.Active)
+        if (!app.readWhenShown && !receiptHeld && inTimeline && status === PageStatus.Active)
             queueReceipt("", false)
         readSoon()
     }
@@ -186,7 +200,7 @@ Page {
     Timer { id: readScan; interval: Tunables.readScanMs; onTriggered: page.scanRead() }
     function scanRead() {
         if (readHeld && frontierInView()) readHeld = false
-        if (!readingNow()) return
+        if (receiptHeld || !readingNow()) return
         var bottom = list.contentY + list.height
         var r = anchor.rowAt(bottom - 1)
         if (!r) return
@@ -607,7 +621,7 @@ Page {
         onContentHeightChanged: { trace.logContentHeight(); page.feedDeficit() }
         onHeightChanged: { trace.log("h"); page.feedDeficit() }
         Component.onCompleted: page.feedDeficit()
-        onMovementStarted: page.autoPages = 0
+        onMovementStarted: { page.autoPages = 0; page.touched() }
         onMovementEnded: {
             trace.log("moved")
             page.readSoon()
@@ -817,6 +831,13 @@ Page {
         }
 
         VerticalScrollDecorator { }
+    }
+    // the first press on the chat while the receipt is held (receiptHeld):
+    // noted, and passed on to the list and its rows
+    MouseArea {
+        anchors.fill: list
+        enabled: page.receiptHeld
+        onPressed: { mouse.accepted = false; page.touched() }
     }
 
     Component {

@@ -56,9 +56,9 @@
    "id": "IPC7",
    "severity": "low",
    "area": "links from other apps (JoinPage.qml, RoomPage.qml)",
-   "status": "PARTLY: a link from another app opens the join page with Look up (5131d6c, DEC9); a joined room opened from outside (a link, a notification action) still sends its read receipt without a touch. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; holding the receipt would leave the room unread, so it is with the author",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30), the author's option B: a link from another app opens the join page with Look up (5131d6c, DEC9), and a joined room it opens (the pending link at start, a link over D-Bus) sends no read receipt before the user's first press or flick on the chat; left untouched, the room stays unread (receiptHeld in RoomPage, carried by app.showRoom). Notification taps and opens inside the app read as before",
    "summary": "A matrix: or matrix.to link from another app made the homeserver look the room up at once; a joined room opened that way was marked read.",
-   "test": ""
+   "test": "test_a_room_opened_by_another_apps_link_reads_only_after_a_touch; test_links_from_other_apps_look_up_only_at_the_button"
   },
   {
    "id": "IPC8",
@@ -152,9 +152,9 @@
    "id": "NET-10",
    "severity": "info",
    "area": "OAuth loopback (session.rs)",
-   "status": "OPEN: no fix needed (state and PKCE are the SDK's, a code cannot be injected); a local process can still end the login and set the error text shown. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; a fixed text instead of the raw error is a new string, with the author",
+   "status": "FIXED 0.8.6 follow-up (2026-11-30), the author's option B: an OAuth login the loopback answers with an Authorization error shows a fixed text (\"The login in the browser was interrupted. Please try again.\", rustrx-la-login-interrupted); the error's text goes only to the log (checks::interrupted_login, reason login_interrupted). Other login errors keep their texts",
    "summary": "A local process can answer the loopback first with an error of its choosing.",
-   "test": ""
+   "test": "core test an_error_from_the_loopback_is_worded_by_the_ui; test_every_refusal_of_the_core_is_worded_by_the_login_page"
   },
   {
    "id": "NET-11",
@@ -208,7 +208,7 @@
    "id": "SEC4",
    "severity": "low",
    "area": "plaintext outside the store (VoiceRecorder.cpp, Media.cpp, media/)",
-   "status": "PARTLY: sent voice messages and outgoing copies swept (67019c7); decrypted media/, emotes, avatars and notification icons stay outside the store's encryption, by design since CB8. 0.8.6 follow-up (2026-11-30): re-checked, unchanged; encrypting media/ (L, costs the CB8 speed-up) is with the author",
+   "status": "PARTLY: sent voice messages and outgoing copies swept (67019c7); decrypted media/, emotes, avatars and notification icons stay outside the store's encryption, by design since CB8. 0.8.6 follow-up (2026-11-30): re-checked, unchanged. Author's decision (2026-11-30): left as it is, measure first (encrypting media/ costs the CB8 speed-up)",
    "summary": "Received E2EE media, every sent voice message and the logs sat outside the store's encryption.",
    "test": ""
   },
@@ -304,7 +304,7 @@
    "id": "FFI-3",
    "severity": "low",
    "area": "media downloads (MessageDelegate.qml, media_cache.rs)",
-   "status": "PARTLY: a picture, sticker or GIF over 20 MB by its event loads at a tap (5131d6c, DEC20), and media/ is swept again after every 50 MB written. 0.8.6 follow-up (2026-11-30): avatars/ sender pictures no room uses are swept after 30 days, once per run (sweep_sender_avatars); the size is still the sender's claim and an event without a size is fetched as before: a hard byte limit needs a download of Rustrx's own, with the author",
+   "status": "PARTLY: a picture, sticker or GIF over 20 MB by its event loads at a tap (5131d6c, DEC20), and media/ is swept again after every 50 MB written. 0.8.6 follow-up (2026-11-30): avatars/ sender pictures no room uses are swept after 30 days, once per run (sweep_sender_avatars); the size is still the sender's claim and an event without a size is fetched as before. Author's decision (2026-11-30): left as it is, measure first: a hard byte limit needs a download of Rustrx's own",
    "summary": "Media downloads had no size limit, the media/ sweep ran once per process and avatars/ never.",
    "test": "core tests in media_cache.rs, old_unused_sender_pictures_go"
   },
@@ -339,7 +339,7 @@
    "id": "FFI-7",
    "severity": "low",
    "area": "shared runtime (lib.rs)",
-   "status": "PARTLY 0.8.6 follow-up (2026-11-30): toVariantMap now runs before s_lock too (the JSON parse already did); the lock guards only the instance, the account and the invoke; the two workers under remote load are still not measured, and a third worker or a read_by cap (visible) is with the author",
+   "status": "PARTLY 0.8.6 follow-up (2026-11-30): toVariantMap now runs before s_lock too (the JSON parse already did); the lock guards only the instance, the account and the invoke; the two workers under remote load are still not measured. Author's decision (2026-11-30): left as it is, measure first: no third worker and no read_by cap (visible) before a measurement with RUSTRX_PERF=1 on a phone with two accounts",
    "summary": "Two workers; the callback's JSON parse and toVariantMap run on them under a global lock, so a flood of remote data could starve other work.",
    "test": "test_core_events_parse_outside_the_lock_and_throw_nothing"
   },

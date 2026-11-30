@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Refusals the UI words itself (0.8.4 audit): a plain http server, a
-//! consent page on another host, a browser login as someone else; and when a
-//! session the server ended counts as gone for good. Pure where it can be,
+//! consent page on another host, a browser login as someone else or ended
+//! by an error on the loopback (0.8.6, NET-10); and when a session the
+//! server ended counts as gone for good. Pure where it can be,
 //! so the tests below hold the rules.
 
 use std::net::IpAddr;
@@ -107,6 +108,21 @@ pub(crate) fn other_account(typed: Option<&str>, got: &str) -> Option<Refusal> {
     })
 }
 
+/// A browser login (OAuth) whose loopback answer was an error (audit
+/// NET-10): any app on the phone can answer the loopback first, and the
+/// error's text is the answerer's own, so the UI words it itself and the
+/// text goes only to the log. Other errors (the user's cancel, a state no
+/// login waits for, a malformed answer) keep their texts: None.
+pub(crate) fn interrupted_login(err: &matrix_sdk::Error) -> Option<Refusal> {
+    use matrix_sdk::authentication::oauth::{error::OAuthAuthorizationCodeError, OAuthError};
+    let matrix_sdk::Error::OAuth(e) = err else { return None };
+    matches!(&**e, OAuthError::AuthorizationCode(OAuthAuthorizationCodeError::Authorization(_))).then(|| Refusal {
+        reason: "login_interrupted",
+        fields: json!({}),
+        message: "the browser login was interrupted".to_owned(),
+    })
+}
+
 /// How the server refused the token refresh that ended a session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refused {
@@ -191,6 +207,33 @@ mod tests {
         assert_eq!(with_refusal(json!({}), &wrapped)["reason"], "insecure_http");
         // any other error adds nothing
         assert_eq!(with_refusal(json!({"cmd": "x"}), &anyhow::anyhow!("other")), json!({"cmd": "x"}));
+    }
+
+    /// A loopback answer with an error (NET-10): a fixed reason and text,
+    /// none of the answerer's words in the event; the user's own cancel
+    /// keeps its text. Planted-bug: the refusal's message carrying `{e}`, or
+    /// AccessDenied mapped too.
+    #[test]
+    fn an_error_from_the_loopback_is_worded_by_the_ui() {
+        use matrix_sdk::authentication::oauth::error::{
+            AuthorizationCodeErrorResponseType as Kind, OAuthAuthorizationCodeError, StandardErrorResponse,
+        };
+        use matrix_sdk::authentication::oauth::OAuthError;
+        let planted = "Your account is locked, call +1 555 0100";
+        let answer = StandardErrorResponse::new(Kind::InvalidRequest, Some(planted.to_owned()), None);
+        let err = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::from(answer)));
+        let e = anyhow::Error::new(interrupted_login(&err).expect("an Authorization error is worded by the UI"));
+        // as the login paths emit it
+        let ev = with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e);
+        assert_eq!(ev["reason"], "login_interrupted");
+        assert!(!ev.to_string().contains("locked"), "{ev}");
+        assert!(err.to_string().contains("locked"), "the log keeps the raw text: {err}");
+        // the user's Cancel in the browser (access_denied) and the rest
+        let denied = StandardErrorResponse::new(Kind::AccessDenied, Some(planted.to_owned()), None);
+        let cancel = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::from(denied)));
+        assert!(interrupted_login(&cancel).is_none());
+        let state = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::InvalidState));
+        assert!(interrupted_login(&state).is_none());
     }
 
     /// The consent page only on the account service's host, over https.

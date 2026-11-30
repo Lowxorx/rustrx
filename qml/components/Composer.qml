@@ -76,6 +76,10 @@ Column {
     }
 
     width: parent.width
+    // what the commands and "@room" may here (app.roomMay): a thread opened
+    // on its own (a notification) asks, the room's page asks as it opens
+    Component.onCompleted: if (rootId.length && !app.roomSettingsById[app.roomSettingsKey(roomId)])
+                               rustrx.command({ cmd: "room_settings", room_id: roomId })
 
     function put(t) {
         restoring = true
@@ -106,6 +110,8 @@ Column {
     // drop the reply, edit or reaction; the draft comes back after an edit
     // or a reaction, a reply keeps what is typed
     function cancel() {
+        // a reply dropped is not the message the @room countdown was for
+        if (roomCountdown && remorse.active) remorse.cancel()
         var back = !holdsDraft
         restoring = true
         mode = ""; targetId = ""; targetText = ""
@@ -185,21 +191,55 @@ Column {
             input.forceActiveFocus()
             return
         }
-        // slash commands (commands.js): /me, /shrug, /plain, /topic, /nick,
-        // /invite, /join; an unknown one is not sent, "//" sends a "/"
-        var c = Commands.parse(text)
+        // slash commands (commands.js); an unknown one is not sent, "//"
+        // sends a "/". A command the user may not use here, or one without
+        // what it needs, stays in the field
+        var c = Commands.parse(text, picked)
         if (c.unknown) {
             //: %1 the command typed, e.g. /home
             //% "%1 is no command. Start with // to send it as text."
             Notices.show(qsTrId("rustrx-no-unknown-command").arg(c.unknown), Notice.Short)
             return
         }
-        if (c.topic !== undefined) rustrx.command({ cmd: "set_room_topic", room_id: roomId, topic: c.topic })
-        else if (c.nick) rustrx.command({ cmd: "set_display_name", name: c.nick })
-        else if (c.invite) rustrx.command({ cmd: "invite", room_id: roomId, user_id: c.invite })
-        else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
-        else rustrx.sendText(roomId, c.send, mode === "reply" ? targetId : "", emotesIn(c.send), rootId,
-                             { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
+        if (c.usage) {
+            Notices.show(usageText(c))
+            return
+        }
+        var named = /^\/([a-z]+)/i.exec(text)
+        var entry = named ? Commands.command(named[1].toLowerCase()) : null
+        if (entry && !offered(entry)) {
+            Notices.show(qsTrId("rustrx-no-err-forbidden"), Notice.Short)
+            return
+        }
+        if (c.send !== undefined) {
+            // a mention of the whole room asks first, where it notifies it
+            if (Commands.mentionsRoom(c.send) && notifiesRoom()) {
+                var self = composer, core = rustrx, room = roomId, root = rootId
+                var body = c.send, replyTo = mode === "reply" ? targetId : ""
+                var opts = { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(body), rooms: roomsIn(body) }
+                var emotes = emotesIn(body)
+                // the countdown stops once the text changes (TextArea below)
+                roomCountdown = true
+                //: a message with @room is about to go out; tapping stops it
+                //% "Notifying everyone in the room"
+                remorse.execute(qsTrId("rustrx-re-notify-room"), function () {
+                    core.sendText(room, body, replyTo, emotes, root, opts)
+                    core.setDraft(room, "", root)
+                    // the page may be gone (a remorse runs out early as it goes)
+                    try { self.roomCountdown = false; self.sent() } catch (e) {}
+                })
+                return
+            }
+            rustrx.sendText(roomId, c.send, mode === "reply" ? targetId : "", emotesIn(c.send), rootId,
+                            { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
+        } else if (!runCommand(c)) {
+            return
+        }
+        sent()
+    }
+
+    // the field after a message or command went: empty, no reply, no typing
+    function sent() {
         picked = []
         pickedRooms = []
         put("")
@@ -211,6 +251,132 @@ Column {
         }
         input.forceActiveFocus()
     }
+
+    // the room's settings (room_settings), {} until they are there
+    function roomSettings() {
+        return app.roomSettingsById[app.roomSettingsKey(roomId)] || ({})
+    }
+    // a command the user may use here: one the room's power levels allow
+    // (allowed until the room's settings are there; the server decides
+    // then); "/react" only while replying in the room
+    function offered(entry) {
+        if (entry.reply) return mode === "reply" && rootId.length === 0
+        return !entry.may || app.roomMay(roomId)[entry.may] !== false
+    }
+    // "@room" notifies: a group, and the user may notify the room
+    function notifiesRoom() {
+        return app.roomMay(roomId).notify_room === true && rustrx.roomInfo(roomId).is_dm !== true
+    }
+    // a person's power level: not above one's own (as UserPage offers), and
+    // one's own lowered only after a remorse, as there
+    function setLevel(user, level) {
+        var own = roomSettings().own_level
+        own = own === "infinite" ? 100 : (own || 0)
+        if (level > own) {
+            Notices.show(qsTrId("rustrx-no-err-forbidden"), Notice.Short)
+            return false
+        }
+        var core = rustrx, room = roomId
+        if (user === rustrx.userId && level < own) {
+            roomCountdown = false
+            remorse.execute(qsTrId("rustrx-re-self-demote"), function () {
+                core.command({ cmd: "set_user_level", room_id: room, user_id: user, level: level })
+            })
+        } else {
+            core.command({ cmd: "set_user_level", room_id: room, user_id: user, level: level })
+        }
+        return true
+    }
+    // a parsed command that is no message (commands.js), through the core
+    // commands the pages use; false: not done, the text stays
+    function runCommand(c) {
+        var core = rustrx, room = roomId, nav = app
+        // not oneself, as the person's page offers neither
+        if ((c.msg || c.ignore || c.unignore) === rustrx.userId) {
+            Notices.show(qsTrId("rustrx-no-err-forbidden"), Notice.Short)
+            return false
+        }
+        if (c.topic !== undefined) core.command({ cmd: "set_room_topic", room_id: room, topic: c.topic })
+        else if (c.roomname) core.command({ cmd: "set_room_name", room_id: room, name: c.roomname })
+        else if (c.nick) core.command({ cmd: "set_display_name", name: c.nick })
+        else if (c.invite) core.command({ cmd: "invite", room_id: room, user_id: c.invite })
+        else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
+        else if (c.kick || c.ban || c.unban) {
+            var act = c.kick ? "kick" : c.ban ? "ban" : "unban"
+            var m = { cmd: act, room_id: room, user_id: c[act] }
+            if (c.reason.length) m.reason = c.reason
+            core.command(m)
+        }
+        else if (c.op) return setLevel(c.op, c.level === null ? 50 : c.level)
+        else if (c.deop) return setLevel(c.deop, (roomSettings().levels || {}).users_default || 0)
+        // the direct chat opens as the UI's "Direct chat" does, the text
+        // waiting in its field (harbour-rustrx.qml onDmReady)
+        else if (c.msg) {
+            app.pendingDmText = c.text
+            app.pendingDm = true
+            core.command({ cmd: "create_dm", user_id: c.msg })
+        }
+        // with the same remorse as the room's page and the members list
+        else if (c.leave) {
+            roomCountdown = false
+            remorse.execute(qsTrId("rustrx-re-leaving"), function () {
+                core.command({ cmd: "leave_room", room_id: room })
+                nav.backToList()
+            })
+        }
+        else if (c.ignore || c.unignore) {
+            var uid = c.ignore || c.unignore, ignoring = !!c.ignore
+            roomCountdown = false
+            remorse.execute(ignoring ? qsTrId("rustrx-re-ignoring") : qsTrId("rustrx-re-unignoring"), function () {
+                core.command({ cmd: ignoring ? "ignore_user" : "unignore_user", user_id: uid })
+            })
+        }
+        return true
+    }
+    // what a command without its argument needs
+    function usageText(c) {
+        switch (c.needs) {
+        case "user":
+            //: %1 the command typed, e.g. /kick
+            //% "%1 needs a person after it: a Matrix ID like @name:example.org, or a name picked with @."
+            return qsTrId("rustrx-no-command-needs-user").arg(c.usage)
+        case "room":
+            //: %1 the command typed, e.g. /join
+            //% "%1 needs a room address after it, like #room:example.org."
+            return qsTrId("rustrx-no-command-needs-room").arg(c.usage)
+        case "level":
+            //: %1 the command typed, /op
+            //% "%1 takes a person, then a power level as a number, like 50."
+            return qsTrId("rustrx-no-command-needs-level").arg(c.usage)
+        }
+        //: %1 the command typed, e.g. /me
+        //% "%1 needs a text after it."
+        return qsTrId("rustrx-no-command-needs-text").arg(c.usage)
+    }
+
+    // "Quote" in a message's menu: the message as a quote at the cursor,
+    // the way Element does (commands.js quote); not into an edit or a
+    // text reaction
+    function quote(sender, body) {
+        if (!holdsDraft) cancel()
+        // a word still composing goes in first, so the quote stands after it
+        if (input.inputMethodComposing) Qt.inputMethod.commit()
+        var at = input.cursorPosition
+        insert(Commands.quote(sender, body, input.text.slice(0, at)))
+    }
+
+    // the countdowns of "@room", /leave, /ignore and lowering one's own
+    // level; Silica moves it to the top of the page as it runs
+    Item {
+        width: parent.width
+        height: 0
+        RemorsePopup {
+            id: remorse
+            onCanceled: composer.roomCountdown = false
+        }
+    }
+    // the countdown running is the one for "@room"
+    property bool roomCountdown
 
     Timer {
         id: typingTimer
@@ -259,6 +425,7 @@ Column {
         onMembers: if (composer.membersAsked && roomId === composer.roomId) composer.members = members.filter(function (m) { return !m.membership || m.membership === "join" })
     }
     function suggestions() {
+        if (commandQuery !== null) return commandSuggestions()
         if (emojiQuery !== null) return emojiSuggestions()
         if (roomQuery !== null) return roomSuggestions()
         if (!mentioning) return []
@@ -351,7 +518,65 @@ Column {
         return Completion.stillIn(text, pickedRooms)
     }
 
-    // what was typed from its trigger (":", "#") to the cursor, replaced
+    // "/" at the start lists the commands that match, each with what it
+    // does, those the user may use here; a tap writes the command. Not in
+    // an edit or a text reaction, which run no commands
+    readonly property var commandQuery: mode === "edit" || mode === "react" ? null : Completion.commandQuery(beforeCursor)
+    function commandText(name) {
+        switch (name) {
+        //% "Ban someone from the room"
+        case "ban": return qsTrId("rustrx-la-cmd-ban")
+        //% "Take someone's role away"
+        case "deop": return qsTrId("rustrx-la-cmd-deop")
+        //% "Ignore a person"
+        case "ignore": return qsTrId("rustrx-la-cmd-ignore")
+        //% "Invite someone to the room"
+        case "invite": return qsTrId("rustrx-la-cmd-invite")
+        //% "Join a room by its address"
+        case "join": return qsTrId("rustrx-la-cmd-join")
+        //% "Remove someone from the room"
+        case "kick": return qsTrId("rustrx-la-cmd-kick")
+        //% "Leave this room"
+        case "leave": return qsTrId("rustrx-la-cmd-leave")
+        //: %1 a text face, e.g. ( ͡° ͜ʖ ͡°)
+        //% "Your text, then %1"
+        case "lenny": return qsTrId("rustrx-la-cmd-face").arg(Commands.lenny)
+        //% "Say what you are doing"
+        case "me": return qsTrId("rustrx-la-cmd-me")
+        //% "Start a direct chat with someone"
+        case "msg": return qsTrId("rustrx-la-cmd-msg")
+        //% "Change your display name"
+        case "nick": return qsTrId("rustrx-la-cmd-nick")
+        //% "Give someone a power level"
+        case "op": return qsTrId("rustrx-la-cmd-op")
+        //% "Send without markdown"
+        case "plain": return qsTrId("rustrx-la-cmd-plain")
+        //% "React with text to the message"
+        case "react": return qsTrId("rustrx-la-cmd-react")
+        //% "Rename the room"
+        case "roomname": return qsTrId("rustrx-la-cmd-roomname")
+        case "shrug": return qsTrId("rustrx-la-cmd-face").arg(Commands.shrug)
+        //% "Send covered until tapped"
+        case "spoiler": return qsTrId("rustrx-la-cmd-spoiler")
+        case "tableflip": return qsTrId("rustrx-la-cmd-face").arg(Commands.tableflip)
+        //% "Change the room's topic"
+        case "topic": return qsTrId("rustrx-la-cmd-topic")
+        //% "Lift someone's ban"
+        case "unban": return qsTrId("rustrx-la-cmd-unban")
+        //% "Stop ignoring a person"
+        case "unignore": return qsTrId("rustrx-la-cmd-unignore")
+        }
+        return ""
+    }
+    function commandSuggestions() {
+        var found = Completion.commandMatches(commandQuery, Commands.table, function (c) { return composer.offered(c) }, Tunables.mentionSuggestions)
+        var out = []
+        for (var i = 0; i < found.length; i++)
+            out.push({ kind: "command", command: found[i].name, name: "/" + found[i].name, info: commandText(found[i].name) })
+        return out
+    }
+
+    // what was typed from its trigger (":", "#", "/") to the cursor, replaced
     function replaceTyped(trigger, str) {
         var cursor = input.cursorPosition
         var start = input.text.slice(0, cursor).lastIndexOf(trigger)
@@ -363,7 +588,9 @@ Column {
         // the word being composed goes into the text first, so the cursor
         // stands after it and the replacement takes it along
         if (input.inputMethodComposing) Qt.inputMethod.commit()
-        if (s.kind === "emoji") {
+        if (s.kind === "command") {
+            replaceTyped("/", "/" + s.command)
+        } else if (s.kind === "emoji") {
             replaceTyped(":", Completion.emojiText(s.emoji))
         } else if (s.kind === "room") {
             replaceTyped("#", s.room.text)
@@ -502,6 +729,8 @@ Column {
             Component.onCompleted: if (!composer.restoreEdit() && composer.drafts) composer.put(rustrx.draft(composer.roomId, composer.rootId))
             onTextChanged: {
                 if (composer.restoring || !composer.holdsDraft) return
+                // a changed message is not the one the @room countdown was for
+                if (composer.roomCountdown && remorse.active) remorse.cancel()
                 if (composer.drafts) draftSave.restart()
                 if (!composer.typing || text.length === 0 || !app.sendTyping) return
                 if (!typingTimer.running)

@@ -3910,5 +3910,112 @@
         <extracomment>a message&apos;s menu: ends one&apos;s own poll, no more votes count</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-re-notify-room">
+        <source>Notifying everyone in the room</source>
+        <extracomment>a message with @room is about to go out; tapping stops it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-command-needs-user">
+        <source>%1 needs a person after it: a Matrix ID like @name:example.org, or a name picked with @.</source>
+        <extracomment>%1 the command typed, e.g. /kick</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-command-needs-room">
+        <source>%1 needs a room address after it, like #room:example.org.</source>
+        <extracomment>%1 the command typed, e.g. /join</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-command-needs-level">
+        <source>%1 takes a person, then a power level as a number, like 50.</source>
+        <extracomment>%1 the command typed, /op</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-command-needs-text">
+        <source>%1 needs a text after it.</source>
+        <extracomment>%1 the command typed, e.g. /me</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-ban">
+        <source>Ban someone from the room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-deop">
+        <source>Take someone&apos;s role away</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-ignore">
+        <source>Ignore a person</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-invite">
+        <source>Invite someone to the room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-join">
+        <source>Join a room by its address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-kick">
+        <source>Remove someone from the room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-leave">
+        <source>Leave this room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-face">
+        <source>Your text, then %1</source>
+        <extracomment>%1 a text face, e.g. ( ͡° ͜ʖ ͡°)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-me">
+        <source>Say what you are doing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-msg">
+        <source>Start a direct chat with someone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-nick">
+        <source>Change your display name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-op">
+        <source>Give someone a power level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-plain">
+        <source>Send without markdown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-react">
+        <source>React with text to the message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-roomname">
+        <source>Rename the room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-spoiler">
+        <source>Send covered until tapped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-topic">
+        <source>Change the room&apos;s topic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-unban">
+        <source>Lift someone&apos;s ban</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-unignore">
+        <source>Stop ignoring a person</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-quote">
+        <source>Quote</source>
+        <extracomment>a message&apos;s menu: puts the message into the text field as a quote</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

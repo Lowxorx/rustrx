@@ -24,7 +24,8 @@ import Sailfish.Silica 1.0
 // (from) a page it opens takes the More… page's place and the rest go
 // back to the chat; from the menu a page opens over the chat. The rows'
 // own entries (Reply, Edit, Reply in thread, Save, removing one's own)
-// are the delegate's and the More… page's.
+// are the delegate's and the More… page's, and Quote, which fills the
+// chat's text field.
 QtObject {
     function text(key, info, emote) {
         switch (key) {
@@ -41,6 +42,10 @@ QtObject {
             //: a message's menu: ends one's own poll, no more votes count
             //% "End poll"
             return qsTrId("rustrx-me-end-poll")
+        case "quote":
+            //: a message's menu: puts the message into the text field as a quote
+            //% "Quote"
+            return qsTrId("rustrx-me-quote")
         case "copy":
             //% "Copy text"
             return qsTrId("rustrx-me-copy")

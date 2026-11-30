@@ -296,6 +296,9 @@ Page {
         if (key === "reply") {
             if (composer) composer.reply(info.eventId, info.sender + ": " + info.body)
             showComposer()
+        } else if (key === "quote") {
+            if (composer) composer.quote(info.sender, info.body)
+            showComposer()
         } else if (key === "edit") {
             startEdit(info.eventId, info.body)
         } else if (key === "save") {
@@ -802,6 +805,10 @@ Page {
                 page.showComposer()
             }
             onEdit: page.startEdit(eventId, text)
+            onQuoteMessage: {
+                if (page.composer) page.composer.quote(sender, text)
+                page.showComposer()
+            }
             // the failed message goes out again as it was
             onResend: rustrx.command({ cmd: "retry_send", room_id: page.roomId, txn_id: txnId })
             onReactMore: { page.reactMoreText = text; emojiDock.show("react", eventId) }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""qml/completion.js, the composer's ":" emoji and "#" room completers, run
+"""qml/completion.js, the composer's ":" emoji, "#" room and "/" command completers, run
 under node (skipped without it), and the generated emoji-names.js against
 the picker's emoji-data.js. Each test names the bug it catches."""
 
@@ -161,3 +161,35 @@ def test_the_composer_reads_the_composed_word_everywhere():
     assert "input.text.slice(0, input.cursorPosition)" not in qml
     pick = qml[qml.index("function pickSuggestion(s) {"):]
     assert pick.index("Qt.inputMethod.commit()") < pick.index("replaceTyped(")
+
+
+@needs_node
+@pytest.mark.parametrize("before, query", [
+    ("/", ""),
+    ("/ki", "ki"),
+    ("/KI", "ki"),
+    ("/kick ", None),        # chosen: the argument is being typed
+    ("//", None),            # "//" sends a "/"
+    ("hi /me", None),        # only at the start of the message
+    ("x\n/me", None),
+])
+def test_command_query(before, query):
+    """Planted-bug: drop the "^" (a "/" in the middle of a sentence would
+    list commands), or let a space through."""
+    assert run("commandQuery(%s)" % json.dumps(before)) == query
+
+
+@needs_node
+def test_command_matches_by_name_start_in_table_order_and_power():
+    """The commands whose name starts with what is typed, in the table's
+    order, those the user may use only, at most limit of them.
+    Planted-bug: match inside the name ("/ban" offering "unban"), or
+    ignore offered()."""
+    table = json.dumps([{"name": "ban", "may": "ban"}, {"name": "me"}, {"name": "msg"}, {"name": "unban", "may": "ban"}])
+    got = run("commandMatches('ban', %s, null, 5).map(function (c) { return c.name })" % table)
+    assert got == ["ban"]
+    got = run("commandMatches('m', %s, null, 5).map(function (c) { return c.name })" % table)
+    assert got == ["me", "msg"]
+    got = run("commandMatches('', %s, function (c) { return !c.may }, 5).map(function (c) { return c.name })" % table)
+    assert got == ["me", "msg"]
+    assert len(run("commandMatches('', %s, null, 2)" % table)) == 2

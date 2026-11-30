@@ -53,6 +53,7 @@ Page {
         if (!composer) return
         if (key === "reply") composer.reply(info.eventId, info.sender + ": " + info.body)
         else if (key === "edit") composer.edit(info.eventId, info.body)
+        else if (key === "quote") composer.quote(info.sender, info.body)
         else return
         composer.field.forceActiveFocus()
     }
@@ -212,6 +213,11 @@ Page {
             onEdit: {
                 if (!page.composer) return
                 page.composer.edit(eventId, text)
+                page.composer.field.forceActiveFocus()
+            }
+            onQuoteMessage: {
+                if (!page.composer) return
+                page.composer.quote(sender, text)
                 page.composer.field.forceActiveFocus()
             }
             onResend: rustrx.command({ cmd: "retry_send", room_id: page.roomId, txn_id: txnId })

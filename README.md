@@ -108,7 +108,8 @@ and a message's long-press menu can be put in your own order.
   and Save, where the message has them); the rest are on the "More…" page.
   Settings > App > Behaviour > "Longpress option order" puts the entries
   and the More… line in your own order by dragging them. The entries:
-  reply, reply in thread, edit and remove your own messages, end your own
+  reply, reply in thread, quote (the message into the text field as a
+  "> " quote), edit and remove your own messages, end your own
   poll, copy the text
   (a caption too), save to Downloads, select text, copy a link, forward to
   another room, add a custom emoji, view the source, pin, report, and
@@ -162,6 +163,14 @@ and a message's long-press menu can be put in your own order.
   it); custom emoji and stickers from Matrix image packs, "Add to my
   emoji" for one you see; reactions with any text. ":" and a name in the
   message field offers matching emoji, "#" offers your rooms to link.
+- Slash commands: "/" at the start of the message lists those that match,
+  each with what it does, only those your power level in the room allows:
+  /ban, /deop, /ignore, /invite, /join, /kick, /leave (after a countdown),
+  /lenny, /me, /msg, /nick, /op, /plain, /react (while replying),
+  /roomname, /shrug, /spoiler, /tableflip, /topic, /unban, /unignore. A
+  person is a Matrix ID or a name picked with "@"; "//" sends a "/". A
+  message with @room in a group asks first with a countdown, where you
+  may notify the whole room.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
   a picture, video or file, or record a voice message (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,

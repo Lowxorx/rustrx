@@ -16,7 +16,8 @@
  */
 .pragma library
 
-// The composer's ":" emoji and "#" room completers (Composer.qml): what is
+// The composer's ":" emoji, "#" room and "/" command completers
+// (Composer.qml): what is
 // being typed, and what matches it. Plain functions, so tests/ can run
 // them under node.
 
@@ -42,6 +43,25 @@ function emojiQuery(before) {
 function roomQuery(before) {
     var m = /(?:^|\s)#([^\s#]*)$/.exec(before)
     return m ? m[1] : null
+}
+
+// "/" at the start of the message and any letters, nothing after them
+// yet: the letters, lowercase ("" for "/" alone), or null ("//" sends a
+// "/", and once a space follows, the command is chosen)
+function commandQuery(before) {
+    var m = /^\/([a-z]*)$/i.exec(before)
+    return m ? m[1].toLowerCase() : null
+}
+
+// the commands (commands.js table) whose name starts with the query, in
+// the table's order; offered(c) says which this user may use here
+function commandMatches(query, table, offered, limit) {
+    var out = []
+    for (var i = 0; i < table.length && out.length < limit; i++) {
+        var c = table[i]
+        if (c.name.indexOf(query) === 0 && (!offered || offered(c))) out.push(c)
+    }
+    return out
 }
 
 // the emoji names (emoji-names.js's text) as [emoji, name] pairs, made once

@@ -7,7 +7,7 @@
 // More… page (MessageActionsPage). Stored in dconf as the keys joined by
 // commas, "" for this default (so a later default reaches those who kept it).
 var defaults = ["reply", "thread", "edit", "endpoll", "copy", "save", "more",
-                "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
+                "quote", "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
 
 // a stored order made whole: unknown and repeated keys go, missing ones
 // (an entry newer than the stored order) come in at their default place,

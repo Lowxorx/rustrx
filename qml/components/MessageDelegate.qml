@@ -35,6 +35,8 @@ ListItem {
     property string roomId
     signal reply(string eventId, string text)
     signal edit(string eventId, string text)
+    // "Quote": the sender's name and the text, for the text field
+    signal quoteMessage(string sender, string text)
     signal resend(string txnId)
     // "more" in the reactions: the room's emoji picker, for this message
     signal reactMore(string eventId, string text)
@@ -125,6 +127,8 @@ ListItem {
                 edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
                 // one's own poll while it is open
                 endpoll: own && sent && msgType === "poll" && !pollEnded ? 1 : 0,
+                // a text message's words, as Edit takes them
+                quote: canAct && !failed && body.length > 0 && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
                 // a picture's or file's caption or name too
                 copy: body.length > 0 ? 1 : 0,
                 save: (isMedia || isFile) && !failed ? 1 : 0,
@@ -165,6 +169,9 @@ ListItem {
             break
         case "edit":
             msg.edit(model.event_id, model.body || "")
+            break
+        case "quote":
+            msg.quoteMessage(model.sender_name || model.sender || "", model.body || "")
             break
         case "save":
             saveMedia()

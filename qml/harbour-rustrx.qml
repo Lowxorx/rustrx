@@ -656,7 +656,7 @@ ApplicationWindow {
         onErrorOccurred: {
             // a chat asked for by a link that could not be made: no later
             // room may open in its place
-            if (cmd === "create_dm") pendingDm = false
+            if (cmd === "create_dm") { pendingDm = false; pendingDmText = "" }
             // the pages that sent these show their errors in place: settings
             // (recovery), keys, message source, devices, the login's server
             if (["recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
@@ -931,10 +931,22 @@ ApplicationWindow {
     }
     // a direct chat asked for by a matrix:u/ link: shown once it is there
     property bool pendingDm
+    // the text of "/msg @name:server text" (Composer.runCommand): in the
+    // chat's field once it is there, after a draft it already had
+    property string pendingDmText
     Connections {
         target: rustrx
-        onJoined: if (app.pendingDm) { app.pendingDm = false; app.showRoom(roomId) }
-        onDmReady: if (app.pendingDm) { app.pendingDm = false; app.showRoom(roomId) }
+        onJoined: if (app.pendingDm) { app.pendingDm = false; app.pendingDmText = ""; app.showRoom(roomId) }
+        onDmReady: {
+            if (!app.pendingDm) return
+            app.pendingDm = false
+            if (app.pendingDmText.length) {
+                var before = rustrx.draft(roomId, "")
+                rustrx.setDraft(roomId, before.length ? before + "\n" + app.pendingDmText : app.pendingDmText, "")
+                app.pendingDmText = ""
+            }
+            app.showRoom(roomId)
+        }
     }
 
     // a page transition in flight (the main page coming in on a cold

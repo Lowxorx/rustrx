@@ -38,7 +38,7 @@ Page {
     MessageActions { id: actions }
     RemorsePopup { id: remorse }
 
-    // Reply, Edit and Save belong to the chat: back there, then done by
+    // Reply, Quote, Edit and Save belong to the chat: back there, then done by
     // the chat page (the row may be gone)
     function backToChat(key) {
         var info = page.info, row = page.row, chat = pageStack.previousPage(page)
@@ -49,7 +49,7 @@ Page {
 
     function run(key, emote) {
         var info = page.info
-        if (key === "reply" || key === "edit" || key === "save") {
+        if (key === "reply" || key === "quote" || key === "edit" || key === "save") {
             backToChat(key)
         } else if (key === "thread") {
             pageStack.replace(Qt.resolvedUrl("ThreadPage.qml"),

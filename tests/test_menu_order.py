@@ -28,7 +28,7 @@ def run(expr):
 
 
 DEFAULTS = ["reply", "thread", "edit", "endpoll", "copy", "save", "more",
-            "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
+            "quote", "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
 
 
 def test_default_is_todays_menu():
@@ -39,7 +39,8 @@ def test_default_is_todays_menu():
 def test_parse_drops_unknown_and_repeated_and_restores_missing():
     got = run("parse('remove,more,reply,bogus,reply,select')")
     assert got.count("more") == 1 and sorted(got) == sorted(DEFAULTS)
-    assert got[:3] == ["remove", "more", "reply"]
+    # Quote, newer than this order, after "more" as by default
+    assert got[:4] == ["remove", "more", "quote", "reply"]
     # an entry newer than the stored order comes in after the one before it by default
     assert got.index("thread") == got.index("reply") + 1
     assert got.index("link") == got.index("select") + 1
@@ -58,7 +59,7 @@ def test_split_by_the_line_and_skips_what_the_message_has_not():
     rows = {k: 1 for k in DEFAULTS if k not in ("edit", "endpoll", "save", "remove")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "copy"]
-    assert got["more"] == ["select", "link", "forward", "emoji", "source", "pin", "report"]
+    assert got["more"] == ["quote", "select", "link", "forward", "emoji", "source", "pin", "report"]
 
 
 def test_room_overflow_goes_first_on_the_more_page_in_order():
@@ -67,7 +68,7 @@ def test_room_overflow_goes_first_on_the_more_page_in_order():
     got = split(rows, 2)
     assert got["direct"] == ["reply", "thread"]
     assert got["more"][:3] == ["edit", "copy", "save"]
-    assert got["more"][3] == "select"
+    assert got["more"][3:5] == ["quote", "select"]
 
 
 def test_own_open_poll_has_end_poll_where_edit_would_be():

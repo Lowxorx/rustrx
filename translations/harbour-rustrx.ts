@@ -4059,5 +4059,170 @@
         <extracomment>export chat: %1 the day of the oldest loaded message, as the locale writes a long date</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-act-decline-block">
+        <source>Declining the invitation</source>
+        <extracomment>what was tried, in an error's lead-in: Decline and block on an invitation</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-password">
+        <source>Changing the password</source>
+        <extracomment>what was tried, in an error's lead-in</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-deactivate">
+        <source>Deactivating the account</source>
+        <extracomment>what was tried, in an error's lead-in</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-decline-block">
+        <source>Decline and block</source>
+        <extracomment>invitation's menu: decline it and ignore the person who sent it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-declining-blocking">
+        <source>Declining and blocking</source>
+        <extracomment>remorse timer while an invitation is declined and its sender blocked</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-account-deactivated">
+        <source>The account is closed, and this phone has forgotten it.</source>
+        <extracomment>login page, after the account was deactivated from Settings</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-auto-delete">
+        <source>Delete my messages</source>
+        <extracomment>room page: choice of when one's own messages in the room are deleted</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-auto-delete-hint">
+        <source>Your own messages here are deleted once they are that old, the earlier ones too. It only happens while Rustrx runs.</source>
+        <extracomment>under the choice; it also deletes older messages, and Rustrx must be running for it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-delete-day">
+        <source>After 1 day</source>
+        <extracomment>choice of Delete my messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-delete-week">
+        <source>After 1 week</source>
+        <extracomment>choice of Delete my messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-delete-month">
+        <source>After 1 month</source>
+        <extracomment>choice of Delete my messages (30 days)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-auto-delete">
+        <source>Deleting your older messages</source>
+        <extracomment>remorse timer before a Delete my messages choice takes effect</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-own-room-name">
+        <source>My name in this room</source>
+        <extracomment>room page: one's display name in this room only; empty means the usual name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-own-room-picture">
+        <source>My picture in this room</source>
+        <extracomment>room page: one's picture in this room only</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-own-room-picture-reset">
+        <source>Use my usual picture</source>
+        <extracomment>menu of My picture in this room: back to the profile's picture</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-own-room-picture">
+        <source>Setting your picture in this room</source>
+        <extracomment>notice while one's picture for this room is uploaded</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-password-changed">
+        <source>Password changed. Your other devices are logged out.</source>
+        <extracomment>notice after the password was changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-account-management">
+        <source>Account management</source>
+        <extracomment>Settings, Account: section with Change password and Manage account</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-change-password">
+        <source>Change password</source>
+        <extracomment>Settings, Account: opens the password change (or the server's account page)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-manage-account">
+        <source>Manage account</source>
+        <extracomment>Settings, Account: opens the server's account page in the browser</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-deactivate">
+        <source>Deactivate account</source>
+        <extracomment>Settings, Account, Danger Zone: closes the account on the server for good</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-deactivate-hint-page">
+        <source>Your server's account page closes the account for good.</source>
+        <extracomment>under Deactivate account where the server has an account page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-deactivate-hint">
+        <source>Closes the account on your server for good. It cannot be undone.</source>
+        <extracomment>under Deactivate account</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-dh-change-password">
+        <source>Change</source>
+        <extracomment>accept button of the password change dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-change-password-note">
+        <source>Your other devices are logged out. This phone stays logged in.</source>
+        <extracomment>password change dialog: what the change does</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-ph-current-password">
+        <source>Current password</source>
+        <extracomment>password change dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-ph-new-password">
+        <source>New password</source>
+        <extracomment>password change dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-ph-new-password-again">
+        <source>New password again</source>
+        <extracomment>password change dialog: the new password typed a second time</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-deactivate">
+        <source>Deactivate account</source>
+        <extracomment>title of the deactivation dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-dh-deactivate">
+        <source>Deactivate</source>
+        <extracomment>accept button of the deactivation dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-deactivate-warning">
+        <source>%1 is closed on your server for good. You cannot log in to it again, and it leaves all its rooms. What you sent stays readable for the others. This phone forgets the account and its keys. It cannot be undone.</source>
+        <extracomment>%1 the Matrix ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-err-password">
+        <source>The password is not right.</source>
+        <extracomment>after "Changing the password did not work." or "Deactivating the account did not work."</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-deactivate-confirm">
+        <source>Type your password to deactivate</source>
+        <extracomment>deactivation dialog: label of the password field</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

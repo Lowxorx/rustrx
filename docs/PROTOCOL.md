@@ -105,7 +105,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
 | `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
+| `get_auto_delete` / `set_auto_delete` | `room_id` / `room_id`, `after` (`off`, `day`, `week`, `month`: one's own messages in the room deleted that long after they were sent, the earlier ones too; kept on this device and done only while the core runs, auto_delete.rs) | `auto_delete` |
 | `join_room` / `leave_room` | `room_id` | `rooms` |
+| `decline_and_block` | `room_id` (an invitation: declined, and its sender as the invitation names them ignored) | `ignored_users` |
 | `join_by_id_or_alias` | `room_or_alias`, `via?` | `joined` |
 | `create_dm` | `user_id` | `dm_ready` |
 | `create_room` | `name?`, `topic?`, `public?`, `alias?`, `encrypted?` (not public), `space?` (a space instead of a room), `parent?` (the space it goes into), `join_rule?` (invite, knock, public, restricted) | `joined` |
@@ -115,6 +117,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `search` | `term` | `search_results` |
 | `search_rooms` | `term`, `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`) | `room_search_results` |
 | `set_room_avatar` | `room_id`, `path`, `w?`, `h?` (a prepared picture) | `rooms` (through the sync) |
+| `own_room_profile` | `room_id` | `own_room_profile` |
+| `set_own_room_name` | `room_id`, `name` (one's name in this room only, the own member event; blank: the profile's name again) | `own_room_profile` |
+| `set_own_room_avatar` | `room_id`, `path?` (a prepared picture for this room only; none: the profile's picture again) | `own_room_profile` |
 | `refresh_rooms` | | `rooms`, built anew and full (for tests: `tools/test/dev.sh`) |
 | `rooms_resync` | | `rooms`, full (the UI lost track of the list's stream: see "Room list events") |
 
@@ -142,6 +147,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `set_own_avatar` | `path` (a prepared picture) | `profile` |
 | `ignore_user` / `unignore_user` | `user_id` | `ignored_users` |
 | `ignored_users` | | `ignored_users` |
+| `account_options` | | `account_options` |
+| `change_password` | `password` (the current one), `new_password` (the server logs the other devices out) | `password_changed`; a server without a password stage is said in `error` |
+| `deactivate_account` | `password` (closes the account on the server for good; this phone's store and media go as with `logout`) | `logged_out` with `reason` `deactivated` |
 | `user_info` | `user_id`, `room_id?` | `user_info` |
 | `member_names` | `room_id`, `user_ids` (at most 500 are looked up) | `member_names` |
 | `kick` / `ban` / `unban` | `room_id`, `user_id`, `reason?` | `user_info` |
@@ -205,7 +213,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 |---|---|
 | `ready` | `logged_in`, `proto`, `kept_user?` (a store kept from an ended session), `restore_failed?` (a saved session could not be opened: no session, or restoring it failed) |
 | `logged_in` | `proto`, `user_id`, `device_id`, `homeserver`, `sliding_sync`, `store` (`encrypted`, `unencrypted`: made before sailfish-secrets, or `no_secrets`: no key on this phone; the UI says `secrets_refused` for it when Secrets refused Rustrx's collection) |
-| `logged_out` | `reason?` (`session_expired`), `soft_logout?`, `user_id?` (whose store is kept for a login again), `wiped?` (a session the server ended for good: its store and media went, `gone_for_good` in `session.rs`) |
+| `logged_out` | `reason?` (`session_expired`, or `deactivated`: after `deactivate_account`), `soft_logout?`, `user_id?` (whose store is kept for a login again), `wiped?` (a session the server ended for good: its store and media went, `gone_for_good` in `session.rs`) |
 | `login_error` | `message`; a refusal the UI words itself adds `reason` and its fields: `insecure_http` with `server` (a homeserver over plain http away from the phone and the home network; also as `error` of `probe_server`), `other_account` with `got` and `wanted` (a browser login ended in another account than the full Matrix ID typed; that session was logged out), `login_interrupted` (`login_oauth`: the loopback was answered with an error, whose text another app on the phone can choose; the text goes only to the log) |
 | `server_info` | `server`, `homeserver`, `password`, `sso`, `idps`, `sliding_sync`, `signup_url?`, `account_service`, `qr_login` |
 | `qr_login` | `state` (`qr`: `width`, `modules`; `scanned`; `waiting`: `user_code`; `syncing`; `done`) |
@@ -234,6 +242,10 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `redact_progress` | `room_id`, `user_id`, `done`, `total`, `finished` |
 | `notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, `default`) |
 | `room_ring` | `room_id`, `ring` (the room's "Ring me in this room") |
+| `auto_delete` | `room_id`, `after` (`off`, `day`, `week`, `month`) |
+| `own_room_profile` | `room_id`, `name` and `avatar_path` (a cached file) as the room shows them, `global_name` (the profile's), `own_name`, `own_avatar` (each differs from the profile's) |
+| `account_options` | `manage_url` (the account service's account page, or null without one), `deactivate_url` (its page for closing the account, where it has one), `change_password` (a server without an account service that takes a new password from Rustrx) |
+| `password_changed` | |
 | `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls` (whether those rules are on; null where the server has none), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
 | `joined` | `room_id` |
 | `dm_ready` | `room_id`, `user_id` |

@@ -147,19 +147,86 @@ impl Core {
         let ids = [id];
         if let Err(e) = client.delete_devices(&ids, None).await {
             let info = e.as_uiaa_response().context(format!("{e}"))?;
-            // a single sign-on account may have no password the server takes
-            // here: said plainly, not as the server's refusal of a wrong one
-            let password_flow = info.flows.iter().any(|f| f.stages.iter().any(|s| s.as_str() == "m.login.password"));
-            if !password_flow {
-                bail!("this server does not take a password to remove a device; remove it from another client or the server's own page");
-            }
-            let localpart = client.user_id().context("no user id")?.localpart().to_owned();
-            let mut auth = Password::new(UserIdentifier::Matrix(MatrixUserIdentifier::new(localpart)), password);
-            auth.session = info.session.clone();
-            client.delete_devices(&ids, Some(AuthData::Password(auth))).await?;
+            let auth = password_auth(&client, info, &password, "remove a device; remove it from another client or the server's own page")?;
+            client.delete_devices(&ids, Some(auth)).await?;
         }
         self.emit(json!({"ev": "device_deleted", "device_id": ids[0].as_str()}));
         Ok(())
+    }
+
+    /// What the server offers for the account itself: "account_options".
+    /// An account service (OAuth 2.0, MAS) keeps the password and the
+    /// account on its own page (`manage_url`, and `deactivate_url` where it
+    /// has that page); a classic server says in its capabilities whether
+    /// it takes a new password here (`change_password`).
+    pub(crate) async fn account_options(&self) -> Result<()> {
+        use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::{
+            AccountManagementAction, AccountManagementActionData,
+        };
+        let client = self.client().await?;
+        let meta = match client.oauth().cached_server_metadata().await {
+            Ok(m) if m.account_management_uri.is_some() => Some(m),
+            Ok(_) => None,
+            Err(e) => {
+                tracing::info!("account options: no account service ({e})");
+                None
+            }
+        };
+        let manage_url = meta
+            .as_ref()
+            .and_then(|m| m.account_management_url_with_action(AccountManagementActionData::Profile))
+            .map(|u| u.to_string());
+        let deactivate_url = meta
+            .as_ref()
+            .filter(|m| m.is_account_management_action_supported(&AccountManagementAction::AccountDeactivate))
+            .and_then(|m| m.account_management_url_with_action(AccountManagementActionData::AccountDeactivate))
+            .map(|u| u.to_string());
+        let change_password = meta.is_none()
+            && match client.homeserver_capabilities().can_change_password().await {
+                Ok(can) => can,
+                Err(e) => {
+                    tracing::info!("account options: capabilities not read ({e})");
+                    false
+                }
+            };
+        self.emit(json!({"ev": "account_options", "manage_url": manage_url,
+                         "deactivate_url": deactivate_url, "change_password": change_password}));
+        Ok(())
+    }
+
+    /// A new password, confirmed with the current one. The request is the
+    /// SDK's as it is: the server logs the account's other devices out
+    /// (the spec's default), this one stays.
+    pub(crate) async fn change_password(&self, password: &str, new_password: &str) -> Result<()> {
+        let client = self.client().await?;
+        if new_password.is_empty() {
+            bail!("a new password is needed");
+        }
+        if let Err(e) = client.account().change_password(new_password, None).await {
+            let info = e.as_uiaa_response().context(format!("{e}"))?;
+            let auth = password_auth(&client, info, password, "change the password here; change it on the server's own page")?;
+            client.account().change_password(new_password, Some(auth)).await.map_err(refused_password)?;
+        }
+        tracing::info!("account: password changed");
+        self.emit(json!({"ev": "password_changed"}));
+        Ok(())
+    }
+
+    /// Closes the account on the server for good (nothing erased beyond
+    /// what the server does anyway: `erase` false), confirmed with the
+    /// password; then this phone's side goes as with a logout, its store
+    /// and media too (the server's own logout is not asked: it knows the
+    /// session no more).
+    pub(crate) async fn deactivate_account(&'static self, password: &str) -> Result<()> {
+        let client = self.client().await?;
+        if let Err(e) = client.account().deactivate(None, None, false).await {
+            let info = e.as_uiaa_response().context(format!("{e}"))?;
+            let auth = password_auth(&client, info, password, "close the account here; close it on the server's own page")?;
+            client.account().deactivate(None, Some(auth), false).await.map_err(refused_password)?;
+        }
+        tracing::warn!("account: deactivated on the server, removing it from this phone");
+        drop(client);
+        self.log_out_here(false, Some("deactivated")).await
     }
 
     /// Gives one of the own devices a new name (other people see it in
@@ -285,6 +352,36 @@ fn kept_retention_policy(p: matrix_sdk::media::MediaRetentionPolicy) -> matrix_s
     }
 }
 
+/// The password stage for a request the server answered with its
+/// interactive-auth flows. A single sign-on account may have no password
+/// the server takes: said plainly (`what` it cannot do then), not as the
+/// server's refusal of a wrong one.
+fn password_auth(client: &Client, info: &matrix_sdk::ruma::api::client::uiaa::UiaaInfo, password: &str, what: &str) -> Result<AuthData> {
+    if !takes_password(&info.flows) {
+        bail!("this server does not take a password to {what}");
+    }
+    let localpart = client.user_id().context("no user id")?.localpart().to_owned();
+    let mut auth = Password::new(UserIdentifier::Matrix(MatrixUserIdentifier::new(localpart)), password.to_owned());
+    auth.session = info.session.clone();
+    Ok(AuthData::Password(auth))
+}
+
+/// A second refusal after the password was given: the password was
+/// wrong (the server answers with its interactive auth again), said so.
+fn refused_password(e: matrix_sdk::Error) -> anyhow::Error {
+    if e.as_uiaa_response().is_some() {
+        anyhow!("the password was not accepted")
+    } else {
+        e.into()
+    }
+}
+
+/// Whether one of the flows has a password stage.
+fn takes_password(flows: &[matrix_sdk::ruma::api::client::uiaa::AuthFlow]) -> bool {
+    use matrix_sdk::ruma::api::client::uiaa::AuthType;
+    flows.iter().any(|f| f.stages.contains(&AuthType::Password))
+}
+
 /// How many names a key export tries in one day (`name`, `name-2`, ...).
 const KEY_EXPORT_NAMES: usize = 99;
 
@@ -335,6 +432,18 @@ mod tests {
         assert_eq!(names.len(), KEY_EXPORT_NAMES);
         assert_eq!(numbered_names("keys", 3), vec!["keys", "keys-2", "keys-3"]);
         assert_eq!(numbered_names(".keys", 2), vec![".keys", ".keys-2"]);
+    }
+
+    /// The password is tried where a flow has its stage, in any of the
+    /// flows; a single sign-on account's are said plainly instead.
+    /// Planted-bug: `flows.iter().all(..)`, or `.first()` only.
+    #[test]
+    fn the_password_is_tried_where_a_flow_takes_it() {
+        use matrix_sdk::ruma::api::client::uiaa::{AuthFlow, AuthType};
+        assert!(takes_password(&[AuthFlow::new(vec![AuthType::Password])]));
+        assert!(takes_password(&[AuthFlow::new(vec![AuthType::Sso]), AuthFlow::new(vec![AuthType::Password])]));
+        assert!(!takes_password(&[AuthFlow::new(vec![AuthType::Sso])]));
+        assert!(!takes_password(&[]));
     }
 
     /// Planted-bug: send the name untrimmed (a blank name is taken).

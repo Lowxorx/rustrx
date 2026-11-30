@@ -564,6 +564,23 @@ ListItem {
                     })
                 }
             }
+            // the sender ignored too, in one step; the core takes them
+            // from the invitation itself
+            MenuItem {
+                visible: invited
+                //: invitation's menu: decline it and ignore the person who sent it
+                //% "Decline and block"
+                text: qsTrId("rustrx-me-decline-block")
+                onClicked: {
+                    var id = model.room_id, core = rustrx, acc = item.account
+                    //: remorse timer while an invitation is declined and its sender blocked
+                    //% "Declining and blocking"
+                    item.remorseAction(qsTrId("rustrx-re-declining-blocking"), function () {
+                        if (acc >= 0) core.commandTo(acc, { cmd: "decline_and_block", room_id: id })
+                        else core.command({ cmd: "decline_and_block", room_id: id })
+                    })
+                }
+            }
             MenuItem {
                 visible: !invited && !model.is_space
                 //% "Remove from Favs"

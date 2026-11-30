@@ -180,6 +180,116 @@ impl Core {
         Ok(())
     }
 
+    /// An invitation declined and its sender ignored. The sender is the
+    /// invitation's own (invite_details), never a name the UI has; one's
+    /// own invitation to oneself is only declined. "ignored_users" after.
+    pub(crate) async fn decline_and_block(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        if room.state() != RoomState::Invited {
+            bail!("{room_id} is no invitation");
+        }
+        let inviter = room.invite_details().await?.inviter_id;
+        room.leave().await?;
+        let client = room.client();
+        if Some(inviter.as_ref()) != client.user_id() {
+            client.account().ignore_user(&inviter).await?;
+            tracing::info!(room = %room.room_id(), "invitation declined, its sender ignored");
+        }
+        self.ignored_users().await
+    }
+
+    /// One's own name and picture in a room, as its member event has
+    /// them: "own_room_profile".
+    pub(crate) async fn own_room_profile(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let content = own_member_content(&room).await?;
+        self.emit_own_room_profile(&room, &content).await
+    }
+
+    /// A name for this room only: the own member event with it (blank: the
+    /// profile's name again). Other clients show it in this room; a later
+    /// change of the profile's name puts the profile's here too (servers
+    /// send it to every joined room).
+    pub(crate) async fn set_own_room_name(&self, room_id: &str, name: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let name = match name.trim() {
+            "" => room.client().account().get_display_name().await?,
+            n => Some(n.to_owned()),
+        };
+        let content = member_content_with(&own_member_content(&room).await?, "displayname", name.as_deref());
+        room.send_state_event_raw("m.room.member", room.own_user_id().as_str(), &content).await?;
+        tracing::info!(room = %room.room_id(), "own name in the room set");
+        self.emit_own_room_profile(&room, &content).await
+    }
+
+    /// A picture for this room only, from a prepared file (none: the
+    /// profile's picture again), as for the name.
+    pub(crate) async fn set_own_room_avatar(&self, room_id: &str, path: Option<&str>) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let client = room.client();
+        let url = match path {
+            Some(path) => {
+                let data = tokio::fs::read(path).await?;
+                let mime = mime_guess::from_path(path).first_or(mime::IMAGE_JPEG);
+                let url = client.media().upload(&mime, data, None).await?.content_uri.to_string();
+                super::checks::remove_if_made_for_sending(std::path::Path::new(path)).await;
+                Some(url)
+            }
+            None => client.account().get_avatar_url().await?.map(|u| u.to_string()),
+        };
+        let content = member_content_with(&own_member_content(&room).await?, "avatar_url", url.as_deref());
+        room.send_state_event_raw("m.room.member", room.own_user_id().as_str(), &content).await?;
+        tracing::info!(room = %room.room_id(), "own picture in the room set");
+        self.emit_own_room_profile(&room, &content).await
+    }
+
+    /// "own_room_profile" from the member event's `content`: `name` and the
+    /// picture's cached file (`avatar_path`) as the room shows them, the
+    /// profile's name (`global_name`), and whether each is the room's own
+    /// (`own_name`, `own_avatar`: it differs from the profile's).
+    async fn emit_own_room_profile(&self, room: &Room, content: &Value) -> Result<()> {
+        let client = room.client();
+        let global_name = client.account().get_display_name().await.ok().flatten();
+        let global_avatar = client.account().get_avatar_url().await.ok().flatten().map(|u| u.to_string());
+        let name = content.get("displayname").and_then(Value::as_str);
+        let avatar = content.get("avatar_url").and_then(Value::as_str).filter(|u| u.starts_with("mxc://"));
+        let avatar_path = match avatar {
+            Some(mxc) => self.member_avatar_file(&client, mxc).await,
+            None => None,
+        };
+        self.emit(json!({"ev": "own_room_profile", "room_id": room.room_id().as_str(),
+                         "name": name, "global_name": global_name, "own_name": name != global_name.as_deref(),
+                         "avatar_path": avatar_path, "own_avatar": avatar != global_avatar.as_deref()}));
+        Ok(())
+    }
+
+    /// A member's picture as a file, cached as a message sender's is
+    /// (one file per mxc, sender_avatar_file); none where it cannot be had.
+    async fn member_avatar_file(&self, client: &Client, mxc: &str) -> Option<String> {
+        let file = crate::serialize::sender_avatar_file(&self.data_dir.join(AVATAR_DIR), mxc);
+        if !file.exists() {
+            let request = MediaRequestParameters {
+                source: MediaSource::Plain(OwnedMxcUri::from(mxc)),
+                format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(ROOM_AVATAR_PX.into(), ROOM_AVATAR_PX.into())),
+            };
+            let bytes = match client.media().get_media_content(&request, true).await {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::info!("own room picture: {e}");
+                    return None;
+                }
+            };
+            // only a picture Rustrx draws is kept (audit UC2)
+            crate::core::timeline::picture_extension(&bytes)?;
+            let part = file.with_extension("part");
+            if tokio::fs::write(&part, &bytes).await.is_err() || tokio::fs::rename(&part, &file).await.is_err() {
+                tokio::fs::remove_file(&part).await.ok();
+                return None;
+            }
+        }
+        Some(file.to_string_lossy().into_owned())
+    }
+
     /// A room id or alias, with the servers that know it; answered by "joined".
     /// The join itself is bounded: a room on a far server may take a while,
     /// but the SDK alone retried a refusal for as long as the app ran.
@@ -599,9 +709,58 @@ pub(crate) fn keyword_of(typed: &str) -> Option<String> {
     (!k.is_empty()).then(|| k.to_owned())
 }
 
+/// The own member event's content in a room, as the store has it.
+async fn own_member_content(room: &Room) -> Result<Value> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
+    use matrix_sdk::ruma::events::StateEventType;
+    let raw = room
+        .get_state_event(StateEventType::RoomMember, room.own_user_id().as_str())
+        .await?
+        .context("no membership of ours in this room")?;
+    let event: Value = match raw {
+        RawAnySyncOrStrippedState::Sync(r) => r.deserialize_as()?,
+        RawAnySyncOrStrippedState::Stripped(r) => r.deserialize_as()?,
+    };
+    Ok(event.get("content").cloned().unwrap_or_else(|| json!({})))
+}
+
+/// The own member event's content with one field set (None: removed):
+/// still a join, the rest as it was (fields other clients set stay), but
+/// the restricted join's authorisation and a reason, which belonged to the
+/// join itself (nheko's /roomnick sends the name, picture and membership
+/// alone).
+fn member_content_with(current: &Value, field: &str, value: Option<&str>) -> Value {
+    let mut c = current.as_object().cloned().unwrap_or_default();
+    c.insert("membership".to_owned(), json!("join"));
+    c.remove("join_authorised_via_users_server");
+    c.remove("reason");
+    match value {
+        Some(v) => c.insert(field.to_owned(), json!(v)),
+        None => c.remove(field),
+    };
+    Value::Object(c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A name for one room changes that field only, and stays a join.
+    /// Planted-bug: keep `join_authorised_via_users_server` (a restricted
+    /// room's server refuses a join signed for someone else's), or start
+    /// from an empty content (the picture went with a new name).
+    #[test]
+    fn a_room_name_keeps_the_rest_of_the_membership() {
+        let current = json!({"membership": "join", "displayname": "Timo", "avatar_url": "mxc://a/b",
+                             "join_authorised_via_users_server": "@mod:a", "reason": "hi", "is_direct": true});
+        let c = member_content_with(&current, "displayname", Some("Timo (work)"));
+        assert_eq!(c, json!({"membership": "join", "displayname": "Timo (work)", "avatar_url": "mxc://a/b", "is_direct": true}));
+        let c = member_content_with(&current, "avatar_url", None);
+        assert_eq!(c, json!({"membership": "join", "displayname": "Timo", "is_direct": true}));
+        // a content that is not one (a broken event) still makes a join
+        assert_eq!(member_content_with(&Value::Null, "displayname", Some("T")), json!({"membership": "join", "displayname": "T"}));
+        assert_eq!(member_content_with(&json!({"membership": "invite"}), "displayname", Some("T"))["membership"], "join");
+    }
 
     /// Each switch is the rule other clients show under the same name.
     /// Planted-bug: "calls" as an override rule, or "invites" as the

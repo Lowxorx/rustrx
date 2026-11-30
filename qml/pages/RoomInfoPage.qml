@@ -55,6 +55,12 @@ Page {
     property string notifyMode: ""
     // Export chat was accepted here: the notice of its file is this page's
     property bool exportAsked
+    // whether one's own messages here are deleted after a while ("off",
+    // "day", "week", "month"; the core's auto_delete), "" until known
+    property string autoDelete: ""
+    // one's own name and picture in this room (own_room_profile), until
+    // known undefined
+    property var ownRoom
     // "Ring me in this room", kept on this device (the core's room_ring);
     // undefined until it is known
     property var ring
@@ -69,6 +75,8 @@ Page {
         rustrx.command({ cmd: "room_members", room_id: roomId })
         rustrx.command({ cmd: "get_notification_mode", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "get_room_ring", room_id: roomId })
+        if (!isSpace) rustrx.command({ cmd: "get_auto_delete", room_id: roomId })
+        if (!isSpace) rustrx.command({ cmd: "own_room_profile", room_id: roomId })
         rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
 
@@ -97,6 +105,8 @@ Page {
             else if (cmd === "set_history_visibility") historyBox.revert(app.friendlyError(cmd, message))
             else if (cmd === "set_notification_mode") notifyBox.revert(app.friendlyError(cmd, message))
             else if (cmd === "set_room_ring") rustrx.command({ cmd: "get_room_ring", room_id: page.roomId })
+            else if (cmd === "set_auto_delete") autoDeleteBox.revert("")
+            else if (cmd === "set_own_room_name") rustrx.command({ cmd: "own_room_profile", room_id: page.roomId })
         }
         //% "Reported to your server's admins"
         onReported: if (what.room_id === page.roomId) Notices.show(qsTrId("rustrx-no-reported"), Notice.Short)
@@ -114,6 +124,8 @@ Page {
         }
         onNotificationMode: if (roomId === page.roomId) page.notifyMode = mode
         onRoomRing: if (roomId === page.roomId) page.ring = ring
+        onAutoDelete: if (roomId === page.roomId) page.autoDelete = after
+        onOwnRoomProfile: if (profile.room_id === page.roomId) page.ownRoom = profile
     }
 
     // the room list carries the name and topic; pick changes up. The
@@ -592,6 +604,106 @@ Page {
                 checked: page.ring === true
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_room_ring", room_id: roomId, value: !checked })
+            }
+            // one's own messages here deleted once they are that old, as
+            // nheko does: the earlier ones too, so a choice waits a moment
+            // before it goes to the core
+            ChoiceBox {
+                id: autoDeleteBox
+                visible: !page.isSpace
+                enabled: page.autoDelete.length > 0
+                //: room page: choice of when one's own messages in the room are deleted
+                //% "Delete my messages"
+                label: qsTrId("rustrx-la-auto-delete")
+                value: page.autoDelete
+                //: under the choice; it also deletes older messages, and Rustrx must be running for it
+                //% "Your own messages here are deleted once they are that old, the earlier ones too. It only happens while Rustrx runs."
+                readonly property string hint: qsTrId("rustrx-la-auto-delete-hint")
+                choices: [
+                    { value: "off", text: qsTrId("rustrx-la-off"), hint: autoDeleteBox.hint },
+                    //: choice of Delete my messages
+                    //% "After 1 day"
+                    { value: "day", text: qsTrId("rustrx-me-auto-delete-day"), hint: autoDeleteBox.hint },
+                    //: choice of Delete my messages
+                    //% "After 1 week"
+                    { value: "week", text: qsTrId("rustrx-me-auto-delete-week"), hint: autoDeleteBox.hint },
+                    //: choice of Delete my messages (30 days)
+                    //% "After 1 month"
+                    { value: "month", text: qsTrId("rustrx-me-auto-delete-month"), hint: autoDeleteBox.hint }
+                ]
+                onChosen: {
+                    if (!page.autoDelete.length) return
+                    // the choice now: the remorse's callback runs later
+                    var id = roomId, core = rustrx, after = value
+                    if (after === "off") {
+                        core.command({ cmd: "set_auto_delete", room_id: id, after: after })
+                        return
+                    }
+                    //: remorse timer before a Delete my messages choice takes effect
+                    //% "Deleting your older messages"
+                    autoDeleteRemorse.execute(qsTrId("rustrx-re-auto-delete"), function () {
+                        core.command({ cmd: "set_auto_delete", room_id: id, after: after })
+                    })
+                }
+            }
+            // undone: the box shows the choice in force again
+            RemorsePopup {
+                id: autoDeleteRemorse
+                onCanceled: autoDeleteBox.revert("")
+            }
+
+            // one's own name and picture in this room only (the member
+            // event): a blank name is the profile's again
+            TextField {
+                id: ownNameField
+                visible: !page.isSpace && page.ownRoom !== undefined
+                width: parent.width
+                //: room page: one's display name in this room only; empty means the usual name
+                //% "My name in this room"
+                label: qsTrId("rustrx-la-own-room-name")
+                placeholderText: page.ownRoom && page.ownRoom.global_name ? page.ownRoom.global_name : label
+                text: page.ownRoom && page.ownRoom.own_name ? (page.ownRoom.name || "") : ""
+                EnterKey.enabled: page.ownRoom !== undefined && text.trim() !== (page.ownRoom.own_name ? (page.ownRoom.name || "") : "")
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: {
+                    rustrx.command({ cmd: "set_own_room_name", room_id: roomId, name: text.trim() })
+                    focus = false
+                }
+            }
+            PictureChoice {
+                visible: !page.isSpace && page.ownRoom !== undefined
+                width: parent.width
+                contentHeight: Theme.itemSizeMedium
+                //: room page: one's picture in this room only
+                //% "My picture in this room"
+                title: qsTrId("rustrx-la-own-room-picture")
+                front: true
+                //: menu of My picture in this room: back to the profile's picture
+                //% "Use my usual picture"
+                resetText: page.ownRoom && page.ownRoom.own_avatar ? qsTrId("rustrx-me-own-room-picture-reset") : ""
+                onPicked: {
+                    rustrx.setOwnRoomAvatar(page.roomId, path)
+                    //: notice while one's picture for this room is uploaded
+                    //% "Setting your picture in this room"
+                    Notices.show(qsTrId("rustrx-no-own-room-picture"), Notice.Short)
+                }
+                onReset: rustrx.command({ cmd: "set_own_room_avatar", room_id: roomId, path: null })
+                OwnAvatar {
+                    id: ownRoomPicture
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.iconSizeMedium
+                    height: width
+                    path: page.ownRoom && page.ownRoom.avatar_path ? page.ownRoom.avatar_path : ""
+                    name: page.ownRoom ? (page.ownRoom.name || page.ownRoom.global_name || "") : ""
+                    letterSize: Theme.fontSizeMedium
+                }
+                Label {
+                    anchors { left: ownRoomPicture.right; leftMargin: Theme.paddingLarge; right: parent.right
+                              rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                    text: qsTrId("rustrx-la-own-room-picture")
+                    truncationMode: TruncationMode.Fade
+                }
             }
 
             // for those who may: pages of their own

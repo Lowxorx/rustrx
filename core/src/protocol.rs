@@ -207,8 +207,17 @@ pub(crate) enum Command {
     /// on this device); both answered by "room_ring".
     GetRoomRing { room_id: String },
     SetRoomRing { room_id: String, value: bool },
+    /// Whether one's own messages in a room are deleted after a while:
+    /// "auto_delete" (kept on this device, auto_delete.rs).
+    GetAutoDelete { room_id: String },
+    /// `after`: "off", "day", "week" or "month" (30 days); a pass over the
+    /// room starts at once, then every AUTO_DELETE_EVERY while Rustrx runs.
+    SetAutoDelete { room_id: String, after: String },
     JoinRoom { room_id: String },
     LeaveRoom { room_id: String },
+    /// An invitation declined and its sender ignored, in one step (the
+    /// sender as the invitation names it, not as the UI says).
+    DeclineAndBlock { room_id: String },
     /// A room id or alias (and the servers that know it, from a link);
     /// answered by "joined".
     JoinByIdOrAlias { room_or_alias: String, via: Option<Vec<String>> },
@@ -250,6 +259,14 @@ pub(crate) enum Command {
     SetRoomAvatar { room_id: String, path: String, w: Option<u64>, h: Option<u64> },
     /// One's own picture from a file (prepared by the UI as for a room).
     SetOwnAvatar { path: String },
+    /// One's own name and picture in one room: "own_room_profile".
+    OwnRoomProfile { room_id: String },
+    /// A name for this room only (the own member event); blank: the
+    /// profile's name again.
+    SetOwnRoomName { room_id: String, name: String },
+    /// A picture for this room only, from a prepared file; none: the
+    /// profile's picture again.
+    SetOwnRoomAvatar { room_id: String, path: Option<String> },
     SetRoomTopic { room_id: String, topic: String },
     Invite { room_id: String, user_id: String },
     /// Users and public rooms; answered by "search_results".
@@ -344,6 +361,16 @@ pub(crate) enum Command {
     UnignoreUser { user_id: String },
     StorageInfo,
     ClearMedia,
+    /// What the account's server offers for the account itself:
+    /// "account_options".
+    AccountOptions,
+    /// The password, confirmed with the current one; the server logs the
+    /// other devices out (the spec's default): "password_changed".
+    ChangePassword { password: String, new_password: String },
+    /// Closes the account on the server for good, confirmed with the
+    /// password; this phone's data goes as with a logout ("logged_out",
+    /// reason "deactivated").
+    DeactivateAccount { password: String },
     // --- calls (Element Call in a WebView) ---
     /// Answered by "call_url"; then "call_message" events for the page.
     /// `skip_lobby` joins at once, without Element Call's lobby (tests).
@@ -434,11 +461,11 @@ mod tests {
         "fetch_emote", "image_packs", "add_user_emote",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
-        "get_room_ring", "set_room_ring",
-        "join_room", "leave_room", "join_by_id_or_alias", "room_preview", "knock", "room_link",
+        "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
+        "join_room", "leave_room", "decline_and_block", "join_by_id_or_alias", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -448,14 +475,14 @@ mod tests {
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
         "export_keys", "import_keys", "export_chat",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
-        "unignore_user", "storage_info", "clear_media",
+        "unignore_user", "storage_info", "clear_media", "account_options", "change_password", "deactivate_account",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
         "voip_send", "turn_server", "dev_ring",
     ];
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 191;
+    const REQUIRED_FIELDS: usize = 202;
 
 
     /// The names serde knows, from its own error for an unknown tag
@@ -606,6 +633,12 @@ mod tests {
             json!({"cmd": "send_file", "room_id": "!a:b", "path": "/x", "w": -5}),
             json!({"cmd": "voip_send", "room_id": "!a:b", "content": {}}),
             json!({"cmd": "voip_send", "room_id": "!a:b", "type": "m.call.hangup"}),
+            json!({"cmd": "decline_and_block"}),
+            json!({"cmd": "set_auto_delete", "room_id": "!a:b", "after": 86400000}),
+            json!({"cmd": "set_own_room_avatar", "room_id": "!a:b", "path": 1}),
+            json!({"cmd": "change_password", "password": "old"}),
+            json!({"cmd": "deactivate_account"}),
+            json!({"cmd": "deactivate_account", "password": null}),
             json!("logout"),
             json!(null),
         ];

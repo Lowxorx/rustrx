@@ -277,7 +277,7 @@ def test_irreversible_actions_under_danger_zone():
     box written out twice; the own-role Loader above the header."""
     header = 'qsTrId("rustrx-se-danger-zone")'
     for rel, ids in (("qml/pages/RoomInfoPage.qml", ["rustrx-me-leave-space-rooms", "rustrx-me-leave-space", "rustrx-me-leave-room"]),
-                     ("qml/pages/settings/AccountTab.qml", ["rustrx-bt-log-out-now"]),
+                     ("qml/pages/settings/AccountTab.qml", ["rustrx-bt-log-out-now", "rustrx-bt-deactivate"]),
                      ("qml/pages/settings/EncryptionPage.qml", ["rustrx-bt-reset-identity", "rustrx-bt-new-recovery-key"])):
         text = code(ROOT / rel)
         at = text.index(header)
@@ -552,10 +552,10 @@ def test_only_the_apps_own_copies_are_deleted_after_an_upload():
     """send_file's thumbnail and the avatar commands' picture are deleted
     after the upload only inside the folder C++ writes them to (audit
     FFI-9); the core's name for it is the app's. Planted-bug: another
-    name in consts.rs, or a remove_file back at one of the three."""
+    name in consts.rs, or a remove_file back at one of the four."""
     m = re.search(r'pub\(crate\) const OUTGOING_DIR: &str = "([^"]+)";', read("core/src/consts.rs"))
     assert m and m.group(1) == key_value("kOutgoingDir")
-    for f, n in (("core/src/core/timeline.rs", 1), ("core/src/core/rooms.rs", 1), ("core/src/core/account.rs", 1)):
+    for f, n in (("core/src/core/timeline.rs", 1), ("core/src/core/rooms.rs", 2), ("core/src/core/account.rs", 1)):
         assert code(ROOT / f).count("checks::remove_if_made_for_sending(") == n, f
     t = code(ROOT / "core/src/core/timeline.rs")
     send = t[t.index("async fn send_file("):]

@@ -1415,6 +1415,11 @@ void Rustrx::setOwnAvatar(const QString &path)
     m_media->setOwnAvatar(path);
 }
 
+void Rustrx::setOwnRoomAvatar(const QString &roomId, const QString &path)
+{
+    m_media->setOwnRoomAvatar(roomId, path);
+}
+
 void Rustrx::sendFile(const QString &roomId, const QString &path, const QString &caption,
                       const QString &threadRoot)
 {
@@ -1655,6 +1660,14 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit notificationMode(ev.value("room_id").toString(), ev.value("mode").toString());
     } else if (type == QLatin1String("room_ring")) {
         emit roomRing(ev.value("room_id").toString(), ev.value("ring").toBool());
+    } else if (type == QLatin1String("auto_delete")) {
+        emit autoDelete(ev.value("room_id").toString(), ev.value("after").toString());
+    } else if (type == QLatin1String("own_room_profile")) {
+        emit ownRoomProfile(ev);
+    } else if (type == QLatin1String("account_options")) {
+        emit accountOptions(ev);
+    } else if (type == QLatin1String("password_changed")) {
+        emit passwordChanged();
     } else if (type == QLatin1String("keys_exported")) {
         emit keysExported(ev.value("path").toString());
     } else if (type == QLatin1String("storage")) {

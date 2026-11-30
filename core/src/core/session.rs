@@ -499,6 +499,10 @@ impl Core {
                     auto_enable_backups: true,
                 })
                 .handle_refresh_tokens()
+                // the room's earlier keys go with an invitation where its
+                // history is shared (MSC4268), and come with one: the SDK's
+                // default since 0.17, pinned so a change of it is seen
+                .with_enable_share_history_on_invite(true)
                 // one process uses the store at a time (the D-Bus name is the
                 // lock between the app and the stand-in): no cross-process
                 // lock, whose lease the SDK renewed 20 times a second for as
@@ -622,17 +626,19 @@ impl Core {
         let rooms = self.rt.spawn(self.rooms_task(client.clone()));
         let sends = self.rt.spawn(self.send_queue_watch(client.clone()));
         let rules = self.rt.spawn(self.account_notifications_task(client.clone()));
+        // in the app and the stand-in, not in a process woken for one push
+        let expiry = self.rt.spawn(self.auto_delete_task(client.clone()));
         {
             let mut st = self.state.lock().await;
             if st.generation != generation {
                 // ended already (an expired session's first request)
-                for t in [watch, rooms, sends, rules] {
+                for t in [watch, rooms, sends, rules, expiry] {
                     t.abort();
                 }
                 return Ok(());
             }
             st.login_tasks.retain(|t| !t.is_finished());
-            st.login_tasks.extend([watch, rooms, sends, rules]);
+            st.login_tasks.extend([watch, rooms, sends, rules, expiry]);
         }
         self.start_sync(client).await
     }
@@ -1322,6 +1328,15 @@ impl Core {
     }
 
     pub(crate) async fn logout(&'static self) -> Result<()> {
+        self.log_out_here(true, None).await
+    }
+
+    /// A logout; `server`: the server is told (not after a deactivation,
+    /// when it knows the session no more); `reason` goes with
+    /// "logged_out". The store and media always go, also when the
+    /// server's refusal of the old session came first (session_expired,
+    /// which keeps them for a login again).
+    pub(crate) async fn log_out_here(&'static self, server: bool, reason: Option<&str>) -> Result<()> {
         // a call in progress is left while the client can still say so;
         // the teardown below only stops it, and the room would show this
         // device in the call until its membership expired
@@ -1337,7 +1352,7 @@ impl Core {
             (teardown, st.generation)
         };
         // the server's side, bounded: the SDK retries for up to 15 minutes
-        if let Some(client) = teardown.stop().await {
+        if let Some(client) = teardown.stop().await.filter(|_| server) {
             match tokio::time::timeout(LOGOUT_SERVER_TIMEOUT, client.logout()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => tracing::warn!("logout: {e}"),
@@ -1352,7 +1367,10 @@ impl Core {
         }
         self.remove_session();
         self.wipe_local_data();
-        self.emit(json!({"ev": "logged_out"}));
+        self.emit(match reason {
+            Some(reason) => json!({"ev": "logged_out", "reason": reason}),
+            None => json!({"ev": "logged_out"}),
+        });
         Ok(())
     }
 }

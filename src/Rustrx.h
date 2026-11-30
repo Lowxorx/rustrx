@@ -452,6 +452,8 @@ public:
     Q_INVOKABLE void setRoomAvatar(const QString &roomId, const QString &path);
     // a picture from the phone as one's own picture, prepared the same way
     Q_INVOKABLE void setOwnAvatar(const QString &path);
+    // a picture from the phone as one's picture in one room only
+    Q_INVOKABLE void setOwnRoomAvatar(const QString &roomId, const QString &path);
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
@@ -626,6 +628,14 @@ signals:
     void notificationMode(const QString &roomId, const QString &mode);
     // the room's "Ring me in this room" (the core's room_ring)
     void roomRing(const QString &roomId, bool ring);
+    // whether one's own messages in the room are deleted after a while:
+    // "off", "day", "week", "month" (the core's auto_delete)
+    void autoDelete(const QString &roomId, const QString &after);
+    // one's own name and picture in one room (own_room_profile)
+    void ownRoomProfile(const QVariantMap &profile);
+    // what the server offers for the account itself (account_options)
+    void accountOptions(const QVariantMap &options);
+    void passwordChanged();
     void keysExported(const QString &path);
     void keysImported(int imported, int total);
     // a call: the Element Call page to show, widget API messages for it, its end

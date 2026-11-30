@@ -181,8 +181,11 @@ impl Core {
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
             GetRoomRing { room_id } => self.room_ring(&room_id).await,
             SetRoomRing { room_id, value } => self.set_room_ring(&room_id, value).await,
+            GetAutoDelete { room_id } => self.auto_delete(&room_id).await,
+            SetAutoDelete { room_id, after } => self.set_auto_delete(&room_id, &after).await,
             JoinRoom { room_id } => self.join_room(&room_id).await,
             LeaveRoom { room_id } => self.leave_room(&room_id).await,
+            DeclineAndBlock { room_id } => self.decline_and_block(&room_id).await,
             JoinByIdOrAlias { room_or_alias, via } => self.join_by_id_or_alias(&room_or_alias, &via).await,
             RoomPreview { room_or_alias, via } => self.room_preview(&room_or_alias, &via).await,
             Knock { room_or_alias, reason, via } => self.knock(&room_or_alias, given(&reason), &via).await,
@@ -214,6 +217,9 @@ impl Core {
             SetRoomName { room_id, name } => self.set_room_name(&room_id, name).await,
             SetRoomAvatar { room_id, path, w, h } => self.set_room_avatar(&room_id, &path, w, h).await,
             SetOwnAvatar { path } => self.set_own_avatar(&path).await,
+            OwnRoomProfile { room_id } => self.own_room_profile(&room_id).await,
+            SetOwnRoomName { room_id, name } => self.set_own_room_name(&room_id, &name).await,
+            SetOwnRoomAvatar { room_id, path } => self.set_own_room_avatar(&room_id, given(&path)).await,
             SetRoomTopic { room_id, topic } => self.set_room_topic(&room_id, &topic).await,
             Invite { room_id, user_id } => self.invite(&room_id, &user_id).await,
             Search { term } => self.search(&term).await,
@@ -275,6 +281,9 @@ impl Core {
             RedactRecent { room_id, user_id, reason } => self.redact_recent(&room_id, &user_id, given(&reason)).await,
             StorageInfo => self.storage_info().await,
             ClearMedia => self.clear_media().await,
+            AccountOptions => self.account_options().await,
+            ChangePassword { password, new_password } => self.change_password(&password, &new_password).await,
+            DeactivateAccount { password } => self.deactivate_account(&password).await,
 
             // --- calls (call.rs) and requests to join (knock.rs) ---
             CallStart { room_id, voice, skip_lobby } => {

@@ -29,8 +29,12 @@ ListItem {
     property string title
     // the camera starts on the front (one's own picture)
     property bool front
+    // a third entry that takes the picture back to another one ("" none:
+    // one's picture in a room goes back to the profile's)
+    property string resetText
 
     signal picked(string path)
+    signal reset()
 
     function takePhoto() {
         var cam = pageStack.push(Qt.resolvedUrl("../pages/CameraPage.qml"), { front: item.front, mode: "picture" })
@@ -51,6 +55,11 @@ ListItem {
                 //% "Pick from the gallery"
                 text: qsTrId("rustrx-me-pick-picture")
                 onClicked: item.pickPicture()
+            }
+            MenuItem {
+                visible: item.resetText.length > 0
+                text: item.resetText
+                onClicked: item.reset()
             }
         }
     }

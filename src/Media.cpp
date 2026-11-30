@@ -221,6 +221,13 @@ void Media::setOwnAvatar(const QString &path)
         emit command({{"cmd", "set_own_avatar"}, {"path", out}});
 }
 
+void Media::setOwnRoomAvatar(const QString &roomId, const QString &path)
+{
+    const QString out = prepareAvatar(path, QStringLiteral("set_own_room_avatar"), nullptr);
+    if (!out.isEmpty())
+        emit command({{"cmd", "set_own_room_avatar"}, {"room_id", roomId}, {"path", out}});
+}
+
 // prepared files the core has long read: away, before they pile up; those
 // of sends still waiting (behind a long video's re-encode) stay. Recorded
 // voice messages too (VoiceRecorder): the core has the sent ones in its

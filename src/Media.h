@@ -72,6 +72,7 @@ public:
                    const QString &caption);
     void setRoomAvatar(const QString &roomId, const QString &path);
     void setOwnAvatar(const QString &path);
+    void setOwnRoomAvatar(const QString &roomId, const QString &path);
     void getMedia(const QString &roomId, const QString &eventId, bool thumb);
     void exportMedia(const QString &roomId, const QString &eventId);
 

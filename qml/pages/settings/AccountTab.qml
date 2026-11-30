@@ -54,13 +54,26 @@ SilicaFlickable {
     // own devices besides this one that have keys and are not verified;
     // -1 while not known (or from a core that does not say)
     property int unverifiedDevices: -1
-    Component.onCompleted: rustrx.command({ cmd: "devices" })
+    // what the server offers for the account itself (account_options):
+    // an account service's pages, or a password change here
+    property var accountOptions: ({})
+    readonly property string manageUrl: accountOptions.manage_url || ""
+    Component.onCompleted: {
+        rustrx.command({ cmd: "devices" })
+        rustrx.command({ cmd: "account_options" })
+    }
     Connections {
         target: rustrx
         onShownAccountChanged: {
             tab.unverifiedDevices = -1
+            tab.accountOptions = ({})
             rustrx.command({ cmd: "devices" })
+            rustrx.command({ cmd: "account_options" })
         }
+        onAccountOptions: tab.accountOptions = options
+        //: notice after the password was changed
+        //% "Password changed. Your other devices are logged out."
+        onPasswordChanged: Notices.show(qsTrId("rustrx-no-password-changed"), Notice.Long)
         onDevices: {
             var told = false, n = 0
             for (var i = 0; i < devices.length; i++) {
@@ -392,6 +405,35 @@ SilicaFlickable {
             }
         }
 
+        // the password and the account service's page: a password change
+        // here where the server has no account service, there where it has
+        SectionHeader {
+            visible: tab.manageUrl.length > 0 || tab.accountOptions.change_password === true
+            //: Settings, Account: section with Change password and Manage account
+            //% "Account management"
+            text: qsTrId("rustrx-se-account-management")
+        }
+        Column {
+            width: parent.width
+            LinkRow {
+                visible: tab.manageUrl.length > 0 || tab.accountOptions.change_password === true
+                //: Settings, Account: opens the password change (or the server's account page)
+                //% "Change password"
+                text: qsTrId("rustrx-bt-change-password")
+                onClicked: {
+                    if (tab.manageUrl.length) app.openExternal(tab.manageUrl)
+                    else pageStack.push(passwordDialog)
+                }
+            }
+            LinkRow {
+                visible: tab.manageUrl.length > 0
+                //: Settings, Account: opens the server's account page in the browser
+                //% "Manage account"
+                text: qsTrId("rustrx-bt-manage-account")
+                onClicked: app.openExternal(tab.manageUrl)
+            }
+        }
+
         // how the account talks to its server
         //% "Connection"
         SectionHeader { text: qsTrId("rustrx-se-connection") }
@@ -477,8 +519,132 @@ SilicaFlickable {
             text: qsTrId("rustrx-bt-log-out-now")
             onClicked: settings.logOut()
         }
+        // apart from Log out, so its hint is not read as that one's
+        Item { width: 1; height: Theme.paddingLarge }
+        // with a password here, or on the account service's page (its own
+        // for it where it has one)
+        PageButton {
+            //: Settings, Account, Danger Zone: closes the account on the server for good
+            //% "Deactivate account"
+            text: qsTrId("rustrx-bt-deactivate")
+            hint: tab.manageUrl.length
+                  //: under Deactivate account where the server has an account page
+                  //% "Your server's account page closes the account for good."
+                  ? qsTrId("rustrx-la-deactivate-hint-page")
+                  //: under Deactivate account
+                  //% "Closes the account on your server for good. It cannot be undone."
+                  : qsTrId("rustrx-la-deactivate-hint")
+            onClicked: {
+                if (tab.manageUrl.length) app.openExternal(tab.accountOptions.deactivate_url || tab.manageUrl)
+                else pageStack.push(deactivateDialog)
+            }
+        }
 
         Item { width: 1; height: Theme.paddingLarge }
+    }
+
+    // a new password, confirmed with the current one, typed twice
+    Component {
+        id: passwordDialog
+        Dialog {
+            id: passwordPage
+            canAccept: current.text.length > 0 && fresh.text.length > 0 && fresh.text === again.text
+            onAccepted: rustrx.command({ cmd: "change_password", password: current.text, new_password: fresh.text })
+            SilicaFlickable {
+                anchors.fill: parent
+                contentHeight: passwordColumn.height
+                Column {
+                    id: passwordColumn
+                    width: parent.width
+                    DialogHeader {
+                        title: qsTrId("rustrx-bt-change-password")
+                        //: accept button of the password change dialog
+                        //% "Change"
+                        acceptText: qsTrId("rustrx-dh-change-password")
+                    }
+                    Note {
+                        //: password change dialog: what the change does
+                        //% "Your other devices are logged out. This phone stays logged in."
+                        text: qsTrId("rustrx-la-change-password-note")
+                    }
+                    PasswordField {
+                        id: current
+                        width: parent.width
+                        //: password change dialog
+                        //% "Current password"
+                        label: qsTrId("rustrx-ph-current-password")
+                        placeholderText: label
+                        focus: true
+                        EnterKey.iconSource: "image://theme/icon-m-enter-next"
+                        EnterKey.onClicked: fresh.focus = true
+                    }
+                    PasswordField {
+                        id: fresh
+                        width: parent.width
+                        //: password change dialog
+                        //% "New password"
+                        label: qsTrId("rustrx-ph-new-password")
+                        placeholderText: label
+                        EnterKey.iconSource: "image://theme/icon-m-enter-next"
+                        EnterKey.onClicked: again.focus = true
+                    }
+                    PasswordField {
+                        id: again
+                        width: parent.width
+                        //: password change dialog: the new password typed a second time
+                        //% "New password again"
+                        label: qsTrId("rustrx-ph-new-password-again")
+                        placeholderText: label
+                        EnterKey.enabled: passwordPage.canAccept
+                        EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                        EnterKey.onClicked: passwordPage.accept()
+                    }
+                }
+                VerticalScrollDecorator { }
+            }
+        }
+    }
+
+    // closing the account: what it means, then the password, which the
+    // server asks for anyway and which is the confirmation
+    Component {
+        id: deactivateDialog
+        Dialog {
+            canAccept: deactivatePassword.text.length > 0
+            onAccepted: rustrx.command({ cmd: "deactivate_account", password: deactivatePassword.text })
+            SilicaFlickable {
+                anchors.fill: parent
+                contentHeight: deactivateColumn.height
+                Column {
+                    id: deactivateColumn
+                    width: parent.width
+                    spacing: Theme.paddingMedium
+                    DialogHeader {
+                        //: title of the deactivation dialog
+                        //% "Deactivate account"
+                        title: qsTrId("rustrx-he-deactivate")
+                        //: accept button of the deactivation dialog
+                        //% "Deactivate"
+                        acceptText: qsTrId("rustrx-dh-deactivate")
+                    }
+                    Note {
+                        //: %1 the Matrix ID
+                        //% "%1 is closed on your server for good. You cannot log in to it again, and it leaves all its rooms. What you sent stays readable for the others. This phone forgets the account and its keys. It cannot be undone."
+                        text: qsTrId("rustrx-la-deactivate-warning").arg(rustrx.userId)
+                    }
+                    PasswordField {
+                        id: deactivatePassword
+                        width: parent.width
+                        //: deactivation dialog: label of the password field
+                        //% "Type your password to deactivate"
+                        label: qsTrId("rustrx-la-deactivate-confirm")
+                        placeholderText: qsTrId("rustrx-ph-password")
+                        focus: true
+                    }
+                }
+                VerticalScrollDecorator { }
+            }
+        }
     }
 
     VerticalScrollDecorator { }

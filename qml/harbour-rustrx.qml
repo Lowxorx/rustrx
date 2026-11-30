@@ -667,6 +667,8 @@ ApplicationWindow {
                  "join_by_id_or_alias", "knock", "room_preview", "search_rooms",
                  // who reacted: the ids stand in for the names
                  "member_names",
+                 // what the pages ask for themselves: without it a row stays away
+                 "own_room_profile", "get_auto_delete", "account_options",
                  // choice boxes that go back and say why (ChoiceBox.revert)
                  "set_join_rule", "set_history_visibility", "set_notification_mode", "set_level",
                  "set_user_level", "set_default_notification_mode",
@@ -710,7 +712,7 @@ ApplicationWindow {
         //% "Sending"
         case "send_text": case "send_file": case "send_sticker": case "retry_send": return qsTrId("rustrx-la-act-send")
         //% "Changing your name"
-        case "set_display_name": return qsTrId("rustrx-la-act-name")
+        case "set_display_name": case "set_own_room_name": return qsTrId("rustrx-la-act-name")
         //% "Reacting"
         case "react": return qsTrId("rustrx-la-act-react")
         //% "Removing the message"
@@ -725,6 +727,15 @@ ApplicationWindow {
         case "create_room": return qsTrId("rustrx-la-act-create-room")
         //% "Leaving the room"
         case "leave_room": return qsTrId("rustrx-la-act-leave")
+        //: what was tried, in an error's lead-in: Decline and block on an invitation
+        //% "Declining the invitation"
+        case "decline_and_block": return qsTrId("rustrx-la-act-decline-block")
+        //: what was tried, in an error's lead-in
+        //% "Changing the password"
+        case "change_password": return qsTrId("rustrx-la-act-password")
+        //: what was tried, in an error's lead-in
+        //% "Deactivating the account"
+        case "deactivate_account": return qsTrId("rustrx-la-act-deactivate")
         //% "Inviting"
         case "invite": return qsTrId("rustrx-la-act-invite")
         //% "Changing the room"
@@ -779,7 +790,7 @@ ApplicationWindow {
         //% "Pinning"
         case "pin": return qsTrId("rustrx-la-act-pin")
         //% "Changing the picture"
-        case "set_room_avatar": case "set_own_avatar": return qsTrId("rustrx-la-act-avatar")
+        case "set_room_avatar": case "set_own_avatar": case "set_own_room_avatar": return qsTrId("rustrx-la-act-avatar")
         //% "Removing them"
         case "kick": return qsTrId("rustrx-la-act-kick")
         //% "Banning"
@@ -787,7 +798,7 @@ ApplicationWindow {
         //% "Lifting the ban"
         case "unban": return qsTrId("rustrx-la-act-unban")
         //% "Changing the room's settings"
-        case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption":
+        case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption": case "set_auto_delete":
         case "set_directory_visibility": case "set_user_level": case "set_level": case "set_server_acl":
         case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": return qsTrId("rustrx-la-act-settings")
         default: return ""
@@ -878,6 +889,10 @@ ApplicationWindow {
             //% "Could not join: %1"
             return qsTrId("rustrx-la-join-failed").arg(m)
         }
+        // the core's word for a wrong password (change_password, deactivate_account)
+        //: after "Changing the password did not work." or "Deactivating the account did not work."
+        //% "The password is not right."
+        if (/password was not accepted/.test(m)) return lead + " " + qsTrId("rustrx-no-err-password")
         //% "You are not allowed to do that here."
         if (/M_FORBIDDEN|forbidden|\b403\b/i.test(m)) return lead + " " + qsTrId("rustrx-no-err-forbidden")
         //% "It is no longer there."

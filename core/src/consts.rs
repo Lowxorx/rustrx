@@ -205,6 +205,16 @@ pub(crate) const OWN_AVATAR_FILE: &str = "_own.img";
 pub(crate) const REDACT_RECENT_SCAN: u32 = 200;
 pub(crate) const REDACT_RECENT_MAX: usize = 100;
 pub(crate) const REDACT_RECENT_PACE_MS: u64 = 300;
+/// Deleting one's own messages after a while (auto_delete.rs): the first
+/// pass this long after the start (not in its busiest minutes), then one
+/// every 20 minutes (nheko's pace), a room's history read this many events
+/// a page (one's own only; the server filters), one deletion every
+/// AUTO_DELETE_PACE_S, slow enough to leave the server's rate limit to the
+/// user's own sends.
+pub(crate) const AUTO_DELETE_FIRST_S: u64 = 120;
+pub(crate) const AUTO_DELETE_PACE_S: u64 = 2;
+pub(crate) const AUTO_DELETE_EVERY_S: u64 = 20 * 60;
+pub(crate) const AUTO_DELETE_PAGE: u32 = 100;
 /// A room setting this device sent is shown over the room's own state
 /// until the sync brings it, at most this long (moderation.rs, Sent).
 pub(crate) const SENT_OVERLAY_MAX: Duration = Duration::from_secs(120);

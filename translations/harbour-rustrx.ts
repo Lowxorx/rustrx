@@ -3980,6 +3980,10 @@
         <source>Change your display name</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-cmd-roomnick">
+        <source>Change your display name in this room</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-cmd-op">
         <source>Give someone a power level</source>
         <translation type="unfinished"></translation>
@@ -4010,6 +4014,10 @@
     </message>
     <message id="rustrx-la-cmd-unignore">
         <source>Stop ignoring a person</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-whois">
+        <source>Show a person&apos;s details</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-quote">

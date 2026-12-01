@@ -114,6 +114,31 @@ SilicaFlickable {
             }
         }
 
+        // a card under a link: the server fetches the page, so it learns the
+        // link (the author's ask, 0.8.7); the core checks the room again
+        ChoiceBox {
+            //% "Link previews"
+            label: qsTrId("rustrx-la-link-previews")
+            value: app.settings.linkPreviews
+            choices: [{
+                //% "Off"
+                value: "off", text: qsTrId("rustrx-me-link-previews-off"),
+                //% "Links show as text only."
+                hint: qsTrId("rustrx-la-link-previews-off-hint")
+            }, {
+                //% "Unencrypted rooms only"
+                value: "unencrypted", text: qsTrId("rustrx-me-link-previews-unencrypted"),
+                //% "A card with the page's title and picture under a link, in rooms without encryption. Your server fetches the page, so it learns the link."
+                hint: qsTrId("rustrx-la-link-previews-unencrypted-hint")
+            }, {
+                //% "Everywhere"
+                value: "everywhere", text: qsTrId("rustrx-me-link-previews-everywhere"),
+                //% "Also in encrypted rooms. Your server fetches each page, so it learns the links sent to you there, which the encryption otherwise keeps from it."
+                hint: qsTrId("rustrx-la-link-previews-everywhere-hint")
+            }]
+            onChosen: app.settings.linkPreviews = value
+        }
+
         //% "Pictures and videos"
         SectionHeader { text: qsTrId("rustrx-se-pictures-videos") }
 

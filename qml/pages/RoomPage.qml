@@ -415,6 +415,9 @@ Page {
     Connections { target: rustrx.rooms; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
     Connections { target: rustrx.people; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
     readonly property bool hasPicture: !!(roomInfo && roomInfo.avatar_path)
+    // the room's pictures load by themselves, its links get previews (the settings)
+    readonly property bool mediaLoads: app.mediaLoadsIn(roomInfo)
+    readonly property bool linkPreviews: app.linkPreviewsIn(roomInfo)
 
     // the header stays put; the list runs underneath it
     PageHeader {
@@ -790,6 +793,8 @@ Page {
         delegate: MessageDelegate {
             roomId: page.roomId
             roomName: page.roomName
+            mediaAutoload: page.mediaLoads
+            linkPreviews: page.linkPreviews
             // a row that grows or shrinks (a picture, a menu), for the trace
             property real cpH
             onHeightChanged: {

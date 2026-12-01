@@ -77,6 +77,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `set_presence` | `online` (offline is set at every login, before the first sync) | |
 | `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps) | `media` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
+| `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
 | `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed |
 | `room_preview` | `room_or_alias`, `via?` | `room_preview` |
 | `knock` | `room_or_alias`, `reason?`, `via?` | `knocked` |
@@ -94,6 +95,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `thread_list` | `room_id` | `thread_list` (live until `close_thread_list`) |
 | `close_thread_list` | | |
 | `mark_thread_read` | `private?` (a private receipt; the open thread) | |
+| `open_media` | `room_id` | `room_media` (live until `close_media`); the first page of older ones is asked at once. One room at a time |
+| `media_more` | `room_id` (the open one) | `room_media` with `loading`, then the list; back pagination until 30 more came, the room's start or 6 batches of 50 events, none past 1000 in the lists. It pages the room's shared event cache: the open room's `timeline` grows with it |
+| `close_media` | | |
 
 ### Rooms
 | cmd | fields | answered by |
@@ -232,6 +236,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `typing` | `room_id`, `names` (others typing) |
 | `media` | `room_id`, `event_id`, `thumb`, `exported`, `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned) |
 | `emote` | `mxc`, `path` |
+| `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
+| `room_media` | `room_id`, `pictures` (images and videos), `files` (files and audio files; voice messages are in neither), each oldest first as timeline items; `loading` (a page is on its way), `more` (older ones can be asked for) |
 | `image_packs` | `room_id`, `packs` (`id`, `name`, `source` user/global/room, `avatar_mxc`, `images`: `shortcode`, `mxc`, `body`, `info`, `emoticon`, `sticker`) |
 | `emote_added` | `shortcode` (as stored, a number added when taken), `mxc` |
 | `members` | `room_id`, `members`: `{user_id, name, power, role, membership}` (joined, invited, knocking and banned) |

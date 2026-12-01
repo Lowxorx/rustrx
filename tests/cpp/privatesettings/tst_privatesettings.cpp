@@ -95,6 +95,10 @@ private slots:
         QCOMPARE(s.secretsNoticeSeen(), false);
         QCOMPARE(s.callNoticeSeen(), false);
         QCOMPARE(s.searchHistory(), QStringLiteral("[]"));
+        // 0.8.7: today's loading, and previews in unencrypted rooms only.
+        // Planted-bug: linkPreviews' default "everywhere"
+        QCOMPARE(s.mediaAutoload(), QStringLiteral("always"));
+        QCOMPARE(s.linkPreviews(), QStringLiteral("unencrypted"));
     }
 
     // the user's choices in dconf are in the file afterwards, typed, also

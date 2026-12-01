@@ -413,7 +413,7 @@ def test_no_default_property_list():
     assert not hits
 
 
-SILICA_PRIVATE_ALLOWED = {"MainPage.qml", "SettingsPage.qml"}  # TabView paging; see the hints file
+SILICA_PRIVATE_ALLOWED = {"MainPage.qml", "SettingsPage.qml", "MediaPage.qml"}  # TabView paging; see the hints file
 
 
 def test_silica_private_only_where_allowed():
@@ -1267,3 +1267,24 @@ def test_voice_messages_get_their_speed_toggle():
     assert "model.voice === true" in deleg
     assert re.search(r"playbackRate:\s*msg\.voice \? app\.voiceRate : 1", deleg)
     assert re.search(r"property real voiceRate: 1", read("qml/harbour-rustrx.qml"))
+
+
+def test_held_media_load_only_at_a_tap():
+    """"Load pictures and videos automatically" set to Never or private rooms
+    only holds a picture or video, its thumbnail too, until a tap: every
+    automatic fetch checks `held`, and the tap loads before it opens a page
+    (0.8.7). Planted-bug: requestPicture or fetchGif without the held guard,
+    or the held branch after the video one (a tap opened the video page)."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    request = s[s.index("function requestPicture()"):]
+    request = request[:request.index("\n    }\n")]
+    assert "if (held) return" in request
+    gif = s[s.index("function fetchGif()"):]
+    gif = gif[:gif.index("\n    }\n")]
+    assert "|| held ||" in gif
+    tap = s[s.index("function tapped()"):]
+    assert tap.index("} else if (held) {") < tap.index('} else if (msgType === "video") {')
+    assert "onHeldChanged: if (!held) requestPicture()" in s
+    # each page hands the setting to its rows
+    for page in ("RoomPage.qml", "ThreadPage.qml"):
+        assert "mediaAutoload: page.mediaLoads" in code(ROOT / "qml/pages" / page), page

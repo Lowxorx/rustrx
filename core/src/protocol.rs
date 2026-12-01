@@ -98,6 +98,13 @@ pub(crate) enum Command {
     /// The open thread read to its end; `private`: a private receipt, as
     /// mark_read has it ("Send read receipts" off)
     MarkThreadRead { private: Option<bool> },
+    /// The room's pictures, videos and files (the page "Media and files"),
+    /// live; answered by "room_media", the first page of older ones asked
+    /// at once.
+    OpenMedia { room_id: String },
+    /// The next page of older ones (bounded); a new "room_media" follows.
+    MediaMore { room_id: String },
+    CloseMedia,
     /// The homeserver pushes this endpoint through this gateway (UnifiedPush);
     /// `old`, a previous endpoint, is removed. Answered by "pusher_set".
     PushSet { endpoint: String, gateway: String, old: Option<String>, lang: Option<String> },
@@ -177,6 +184,10 @@ pub(crate) enum Command {
     /// A custom emoji's picture (an mxc:// address from a message or a
     /// reaction), small, into the emote cache. Answered by "emote".
     FetchEmote { mxc: String },
+    /// A link's preview from the server (preview_url), if `mode` (the
+    /// setting: "off", "unencrypted", "everywhere") allows it in this room;
+    /// answered by "url_preview", nothing where it does not allow.
+    UrlPreview { room_id: String, link: String, mode: String },
     /// The image packs offered in a room (own, enabled everywhere, the
     /// room's). Answered by "image_packs".
     ImagePacks { room_id: String },
@@ -460,9 +471,10 @@ mod tests {
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel", "restore", "set_classic_sync", "logout",
         "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
+        "open_media", "media_more", "close_media",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
         "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
-        "fetch_emote", "image_packs", "add_user_emote", "add_user_emote_file",
+        "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
@@ -486,7 +498,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 204;
+    const REQUIRED_FIELDS: usize = 209;
 
 
     /// The names serde knows, from its own error for an unknown tag

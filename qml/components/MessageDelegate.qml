@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
+import "../linkpreview.js" as LinkPreview
 import "../markup.js" as Markup
 import "../menu-order.js" as MenuOrder
 
@@ -300,7 +301,7 @@ ListItem {
     onGifWantedChanged: { updateGifRun(); fetchGif() }
     property bool gifAsked
     function fetchGif() {
-        if (gifAsked || !gifWanted || !eventId.length || model.media_path && model.media_path.length || largeWaits) return
+        if (gifAsked || !gifWanted || !eventId.length || model.media_path && model.media_path.length || held || largeWaits) return
         gifAsked = true
         rustrx.getMedia(roomId, eventId, false)
     }
@@ -387,6 +388,9 @@ ListItem {
             rustrx.getMedia(roomId, eventId, false)
         } else if (msgType === "location" && model.geo_uri) {
             if (/^geo:/i.test(model.geo_uri)) app.openExternal(model.geo_uri)   // a maps app (Pure Maps) takes geo:
+        } else if (held) {
+            // not loaded by the setting: the tap loads it here
+            loadHeld()
         } else if (msgType === "video") {
             pageStack.push(Qt.resolvedUrl("../pages/VideoPage.qml"), { roomId: roomId, eventId: eventId,
                            source: model.media_path || "" })
@@ -409,19 +413,8 @@ ListItem {
         }
     }
 
-    // A received file opens in the app its type belongs to; its name came
-    // from the sender, so the path is encoded piece by piece (a "#" or "?"
-    // in it opened another file). Only the kinds whose name and bytes agree
-    // are opened (rustrx.mayOpen, audit UC5); any other stays in Downloads
-    function openFile(path) {
-        if (!rustrx.mayOpen(path)) {
-            //: %1 where the file was saved
-            //% "Saved to %1. Open it from there yourself if you trust it."
-            Notices.show(qsTrId("rustrx-no-saved-not-opened").arg(path))
-            return
-        }
-        Qt.openUrlExternally("file://" + path.split("/").map(encodeURIComponent).join("/"))
-    }
+    // a received file, saved to Downloads: opened there (app.openSavedFile)
+    function openFile(path) { app.openSavedFile(path) }
 
     // only while this row waits for something (audit T5)
     Connections {
@@ -442,6 +435,7 @@ ListItem {
     function requestPicture() {
         if (!isMedia || !eventId.length) return
         if (model.thumb_path && model.thumb_path.length || model.media_path && model.media_path.length) return
+        if (held) return
         if (model.has_thumb) rustrx.getMedia(roomId, eventId, true)
         else if (msgType !== "video" && !largeWaits) rustrx.getMedia(roomId, eventId, false)
     }
@@ -455,13 +449,47 @@ ListItem {
         rustrx.getMedia(roomId, eventId, false)
         fetchGif()
     }
+    // "Load pictures and videos automatically" (Settings > App) says no
+    // for this room: nothing is fetched, the thumbnail included, until a
+    // tap (the page sets mediaAutoload, app.mediaLoadsIn); one's own are
+    // always shown
+    property bool mediaAutoload: true
+    property bool heldAsked
+    readonly property bool held: isMedia && !own && !mediaAutoload && !heldAsked
+                                 && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
+    function loadHeld() {
+        heldAsked = true
+        fetchGif()
+    }
+    // a tap, or the setting or the room now allowing it: fetched as any row
+    onHeldChanged: if (!held) requestPicture()
     Component.onCompleted: {
         requestPicture()
         updateGifRun()
         fetchGif()
         syncSpoilers()
+        updateLinkCard()
     }
     onEventIdChanged: { requestPicture(); fetchGif() }
+
+    // a card for the first web link of a text (LinkPreview.firstLink), where
+    // "Link previews" (Settings > Privacy) allows it in this room: the page
+    // sets linkPreviews (app.linkPreviewsIn). The server fetches the link;
+    // the bridge asks once per link and keeps the answer (Rustrx::linkPreview)
+    property bool linkPreviews
+    readonly property string previewUrl: linkPreviews && eventId.length > 0 && !tooLongToShow
+                                         && (msgType === "text" || msgType === "notice" || msgType === "emote")
+                                         ? LinkPreview.firstLink(htmlText.length ? htmlText : (model.body_html || "")) : ""
+    // { title, site, image_path }, empty until the answer is in
+    property var linkCard: ({})
+    readonly property bool linkCardIn: linkCard.site !== undefined
+    readonly property bool linkCardShown: previewUrl.length > 0 && !!(linkCard.title || linkCard.image_path)
+    function updateLinkCard() { linkCard = previewUrl.length ? rustrx.linkPreview(roomId, previewUrl) : ({}) }
+    onPreviewUrlChanged: updateLinkCard()
+    Connections {
+        target: msg.previewUrl.length && !msg.linkCardIn ? rustrx : null
+        onLinkPreviewArrived: if (url === msg.previewUrl) msg.updateLinkCard()
+    }
 
     // the size of Twemoji in the small lines is set by the page (RoomPage,
     // ThreadPage) on its model
@@ -773,6 +801,78 @@ ListItem {
                         }
                     }
 
+                    // the link's preview: the link's host, the page's title and
+                    // its small picture, in a box as a reply's quote; a tap
+                    // opens the link as a tap on it in the text does
+                    Loader {
+                        active: msg.linkCardShown
+                        visible: active
+                        sourceComponent: Component {
+                            Item {
+                                readonly property bool hasImage: !!msg.linkCard.image_path && cardImage.status !== Image.Error
+                                readonly property real imageSide: Theme.itemSizeSmall
+                                width: Math.min(Math.max(cardSite.implicitWidth, cardTitle.implicitWidth) + Tunables.barWidth + 3 * Theme.paddingSmall
+                                                + (hasImage ? imageSide + Theme.paddingSmall : 0), innerMax)
+                                height: Math.max(cardText.height, hasImage ? imageSide : 0) + 2 * Theme.paddingSmall
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: msg.linkTapped(msg.previewUrl)
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: Theme.paddingSmall
+                                    color: Qt.rgba(0, 0, 0, Tunables.quoteShade)
+                                }
+                                Rectangle {
+                                    width: Tunables.barWidth
+                                    height: parent.height
+                                    color: Theme.secondaryHighlightColor
+                                }
+                                Column {
+                                    id: cardText
+                                    x: Tunables.barWidth + Theme.paddingSmall
+                                    y: Theme.paddingSmall
+                                    width: parent.width - x - Theme.paddingSmall - (parent.hasImage ? parent.imageSide + Theme.paddingSmall : 0)
+                                    // the link's own host, not the page's word for itself
+                                    Label {
+                                        id: cardSite
+                                        textFormat: Text.PlainText
+                                        width: parent.width
+                                        text: msg.linkCard.site || ""
+                                        truncationMode: TruncationMode.Fade
+                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        color: Theme.secondaryHighlightColor
+                                    }
+                                    Label {
+                                        id: cardTitle
+                                        textFormat: Text.PlainText
+                                        visible: text.length > 0
+                                        width: parent.width
+                                        text: msg.linkCard.title || ""
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: Tunables.quoteLines
+                                        elide: Text.ElideRight
+                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        color: Theme.secondaryColor
+                                    }
+                                }
+                                Image {
+                                    id: cardImage
+                                    visible: parent.hasImage
+                                    anchors { right: parent.right; rightMargin: Theme.paddingSmall; verticalCenter: parent.verticalCenter }
+                                    width: parent.imageSide
+                                    height: width
+                                    asynchronous: true
+                                    fillMode: Image.PreserveAspectCrop
+                                    clip: true
+                                    sourceSize.width: width
+                                    sourceSize.height: height
+                                    source: msg.linkCard.image_path ? rustrx.picture(msg.linkCard.image_path) : ""
+                                }
+                            }
+                        }
+                    }
+
                     // image, video thumbnail or sticker
                     Loader {
                         active: isMedia
@@ -893,7 +993,7 @@ ListItem {
                                 // a video is told from a photo before the tap (0.8 audit, icons)
                                 Image {
                                     // on its blur too (a video sent without a frame has nothing else)
-                                    visible: msgType === "video" && (picture.status === Image.Ready || blur.visible)
+                                    visible: msgType === "video" && !msg.held && (picture.status === Image.Ready || blur.visible)
                                     anchors.centerIn: parent
                                     readonly property real side: Math.min(parent.width, parent.height) > 2 * Theme.iconSizeLarge
                                                                  ? Theme.iconSizeLarge : Theme.iconSizeMedium
@@ -906,13 +1006,17 @@ ListItem {
                                 }
                                 Label {
                                     anchors.centerIn: parent
-                                    // over a blur only "Large file, tap to load", not the name while it loads
+                                    // over a blur only "Tap to load" or "Large file, tap to load", not the name while it loads
                                     visible: picture.status === Image.Error
                                              || !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
-                                                && (msg.largeWaits || !blur.shown)
-                                    //: in place of a picture above the size fetched by itself; a tap fetches it
-                                    //% "Large file, tap to load"
-                                    text: msg.largeWaits ? qsTrId("rustrx-la-large-file") : (model.body || "")
+                                                && (msg.held || msg.largeWaits || !blur.shown)
+                                    text: msg.held
+                                          //: in place of a picture or video not loaded by the setting "Load pictures and videos automatically"; a tap loads it
+                                          //% "Tap to load"
+                                          ? qsTrId("rustrx-la-tap-to-load")
+                                          //: in place of a picture above the size fetched by itself; a tap fetches it
+                                          //% "Large file, tap to load"
+                                          : msg.largeWaits ? qsTrId("rustrx-la-large-file") : (model.body || "")
                                     color: dimColor
                                     font.pixelSize: Theme.fontSizeSmall
                                 }

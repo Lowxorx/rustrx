@@ -84,6 +84,14 @@ QtObject {
     // invitations from people we share no room with: a banner and their
     // picture; off: quiet in the list, no picture
     property alias strangerInvites: own.strangerInvites
+    // pictures and videos fetched by themselves in a chat: "always",
+    // "private" (direct chats and invite-only rooms), "never" (a tap
+    // fetches one); App > Behaviour, app.mediaLoadsIn
+    property alias mediaAutoload: own.mediaAutoload
+    // a link's preview card, fetched by the server: "off", "unencrypted"
+    // (rooms without encryption only), "everywhere"; Privacy,
+    // app.linkPreviewsIn (the core checks it again)
+    property alias linkPreviews: own.linkPreviews
 
     // when Rustrx is closed: "push", "background" or "off"; "" until chosen
     property alias closedMode: own.closedMode

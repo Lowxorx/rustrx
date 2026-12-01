@@ -27,6 +27,7 @@
 #include <QHash>
 #include <QMetaMethod>
 #include <QObject>
+#include <QSet>
 #include <QSettings>
 #include <QVariantList>
 #include <QVariantMap>
@@ -197,6 +198,15 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(Voip *voip READ voip CONSTANT)
     // the open thread's messages (root and replies), beside the room's
     Q_PROPERTY(TimelineModel *thread READ thread CONSTANT)
+    // the room's media and files (openMedia): its pictures and videos, its
+    // files, each newest first, as the chat's rows
+    Q_PROPERTY(TimelineModel *galleryPictures READ galleryPictures CONSTANT)
+    Q_PROPERTY(TimelineModel *galleryFiles READ galleryFiles CONSTANT)
+    // the first list is in; a page of older ones is on its way; there are
+    // older ones to ask for (mediaMore)
+    Q_PROPERTY(bool galleryLoaded READ galleryLoaded NOTIFY galleryChanged)
+    Q_PROPERTY(bool galleryLoading READ galleryLoading NOTIFY galleryChanged)
+    Q_PROPERTY(bool galleryMore READ galleryMore NOTIFY galleryChanged)
     // changes whenever a thread is marked seen (bindings read it to update)
     // open requests to join the rooms and spaces we may invite to, each
     // { room_id, room_name, is_space, event_id, user_id, name, reason, ts, seen }
@@ -327,6 +337,22 @@ public:
     // a thread beside the open room: its messages come into `thread`
     Q_INVOKABLE void openThread(const QString &roomId, const QString &root);
     Q_INVOKABLE void closeThread();
+    TimelineModel *galleryPictures() const { return m_galleryPictures; }
+    TimelineModel *galleryFiles() const { return m_galleryFiles; }
+    bool galleryLoaded() const { return m_galleryLoaded; }
+    bool galleryLoading() const { return m_galleryLoading; }
+    bool galleryMore() const { return m_galleryMore; }
+    // a room's media and files into galleryPictures and galleryFiles, live
+    // until closeMedia; mediaMore asks for a page of older ones
+    Q_INVOKABLE void openMedia(const QString &roomId);
+    Q_INVOKABLE void mediaMore();
+    Q_INVOKABLE void closeMedia();
+    // A link's preview in a room's message: { title, site, image_path }
+    // once the core answered (title or picture may be missing), empty
+    // until then and where there is none. The first call asks the core,
+    // where "Link previews" (Settings > Privacy) allows it in this room;
+    // linkPreviewArrived(url) says when the answer is in.
+    Q_INVOKABLE QVariantMap linkPreview(const QString &roomId, const QString &url);
     QVariantList knockRequests() const;
     // a start-up step from QML on the perf: clock (Perf.h)
     Q_INVOKABLE void perf(const QString &step);
@@ -537,6 +563,8 @@ signals:
     void pushed();
     // a room's threads (thread_list): { root, latest, count }
     void threadList(const QString &roomId, const QVariantList &threads, bool loading);
+    void galleryChanged();
+    void linkPreviewArrived(const QString &url);
     // a space's rooms (from space_open), loading while pages come
     void spaceRooms(const QString &spaceId, const QVariantList &rooms, bool loading);
     // a room or space before joining: ok false when the server would not tell
@@ -836,6 +864,16 @@ private:
     TimelineModel *m_timeline;
     TimelineModel *m_thread;
     QString m_threadRoot;
+    TimelineModel *m_galleryPictures;
+    TimelineModel *m_galleryFiles;
+    QString m_galleryRoomId;
+    bool m_galleryLoaded = false, m_galleryLoading = false, m_galleryMore = false;
+    // the shown account's link previews by link (url_preview), and the
+    // links asked for; forgotten at a switch, a Clear media and a change
+    // of the setting
+    QHash<QString, QVariantMap> m_previews;
+    QSet<QString> m_previewsAsked;
+    void forgetPreviews();
     // the account "clear_media" went to: the rows' picture paths go when
     // its answer comes; -1 for none
     int m_mediaClearAccount = -1;

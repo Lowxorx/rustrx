@@ -34,6 +34,9 @@ static const bool kDebugLogDefault = true;
 // a room's count rose before its newest message came: the notification
 // waits this long at most for the message it is about (RoomLists::announce)
 static const int kNotifyLatestWaitMs = 2000;
+// link previews held (and links asked for) before the bridge starts over
+// (Rustrx::linkPreview; the core keeps PREVIEW_CACHE of its own)
+static const int kPreviewsKept = 300;
 static const char kDownscaleImages[] = "downscaleImages";
 static const bool kDownscaleImagesDefault = true;
 // videos sent smaller: 0 as they are, else a row of kVideoTierEdge

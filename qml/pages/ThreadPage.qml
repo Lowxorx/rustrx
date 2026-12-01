@@ -35,6 +35,14 @@ Page {
     // the composer lives in the list's header, a scope of its own; it registers here
     property Item composer
 
+    // the room's pictures load by themselves, its links get previews (the
+    // settings), as in the room
+    property var roomInfo: rustrx.roomInfo(roomId)
+    Connections { target: rustrx.rooms; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
+    Connections { target: rustrx.people; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
+    readonly property bool mediaLoads: app.mediaLoadsIn(roomInfo)
+    readonly property bool linkPreviews: app.linkPreviewsIn(roomInfo)
+
     Component.onCompleted: rustrx.openThread(roomId, rootId)
     // what is typed stays as the thread's draft (a back swipe lost it)
     Component.onDestruction: {
@@ -203,6 +211,8 @@ Page {
         delegate: MessageDelegate {
             roomId: page.roomId
             inThread: true
+            mediaAutoload: page.mediaLoads
+            linkPreviews: page.linkPreviews
             // "+" in the message menu: the picker reacts to this message
             onReactMore: { page.reactMoreText = text; emojiDock.show("react", eventId) }
             onReply: {

@@ -88,6 +88,21 @@ ApplicationWindow {
     property alias showOnline: cfg.showOnline
     property alias chatDetails: cfg.chatDetails
     property alias strangerInvites: cfg.strangerInvites
+    // whether a room's pictures and videos load by themselves (Settings >
+    // App, "Load pictures and videos automatically"); private: a direct
+    // chat or an invite-only room. info: rustrx.roomInfo's row
+    function mediaLoadsIn(info) {
+        if (cfg.mediaAutoload === "never") return false
+        if (cfg.mediaAutoload === "private") return !!info && (info.is_dm === true || info.join_rule === "invite")
+        return true
+    }
+    // whether a room's messages show link previews (Settings > Privacy,
+    // "Link previews"); a room whose encryption is not known counts as
+    // encrypted
+    function linkPreviewsIn(info) {
+        if (cfg.linkPreviews === "everywhere") return true
+        return cfg.linkPreviews === "unencrypted" && !!info && info.encrypted === false
+    }
     property alias callNoticeSeen: cfg.callNoticeSeen
     // when Rustrx is closed: "push", "background" or "off"; "" until chosen
     property alias closedMode: cfg.closedMode
@@ -1043,6 +1058,21 @@ ApplicationWindow {
     // come from other people's messages and servers: only web, mail and map
     // links are handed on, never file:, data: or anything a handler might
     // act on without asking.
+    // A received file saved to Downloads (the chat's rows, Media and
+    // files) opens in the app its type belongs to; its name came from the
+    // sender, so the path is encoded piece by piece (a "#" or "?" in it
+    // opened another file). Only the kinds whose name and bytes agree are
+    // opened (rustrx.mayOpen, audit UC5); any other stays in Downloads
+    function openSavedFile(path) {
+        if (!rustrx.mayOpen(path)) {
+            //: %1 where the file was saved
+            //% "Saved to %1. Open it from there yourself if you trust it."
+            Notices.show(qsTrId("rustrx-no-saved-not-opened").arg(path))
+            return
+        }
+        Qt.openUrlExternally("file://" + path.split("/").map(encodeURIComponent).join("/"))
+    }
+
     function openExternal(url) {
         var scheme = (/^([a-z][a-z0-9+.-]*):/i.exec(String(url)) || ["", ""])[1].toLowerCase()
         if (["https", "http", "mailto", "geo"].indexOf(scheme) >= 0) {

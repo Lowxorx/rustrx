@@ -102,6 +102,10 @@ struct State {
     thread: Option<threads::OpenThread>,
     /// the room's thread list while its page is open
     thread_list: Option<JoinHandle<()>>,
+    /// the room's media and files while their page is open (gallery.rs)
+    media: Option<gallery::OpenMedia>,
+    /// bumped by every open and close of the media page, as thread_seq
+    media_seq: u64,
     /// bumped by every close and open of the thread and the thread list: an
     /// open whose build took long sees that a close came meanwhile
     thread_seq: u64,
@@ -154,6 +158,9 @@ impl State {
         }
         if let Some(task) = self.thread_list.take() {
             tasks.push(task);
+        }
+        if let Some(media) = self.media.take() {
+            tasks.push(media.task_handle());
         }
         self.space_service = None;
         self.room_writes.clear();
@@ -228,6 +235,8 @@ pub(crate) struct Core {
     /// the event cache subscribers the shutdown took; never let go (a drop
     /// would ask the SDK to shrink the cache from the closed store)
     cache_pins: std::sync::Mutex<Vec<Box<dyn std::any::Any + Send>>>,
+    /// link previews of this login (link_preview.rs)
+    previews: std::sync::Mutex<link_preview::Previews>,
 }
 
 mod account;
@@ -235,7 +244,9 @@ mod auto_delete;
 mod call;
 mod checks;
 mod commands;
+mod gallery;
 mod knock;
+mod link_preview;
 mod media_cache;
 mod moderation;
 mod packs;
@@ -266,7 +277,8 @@ impl Core {
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
                ring_rooms: Mutex::new(call::RingRooms::default()), auto_delete: auto_delete::AutoDelete::default(), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
-               timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()) }
+               timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
+               previews: std::sync::Mutex::new(link_preview::Previews::default()) }
     }
 
     #[cfg(test)]

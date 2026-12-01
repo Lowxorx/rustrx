@@ -136,6 +136,35 @@ pub(crate) const EMOTE_FETCHES_AT_ONCE: usize = 4;
 /// The height given to custom emoji in sent HTML, for other clients.
 pub(crate) const EMOTE_HTML_HEIGHT: u32 = 32;
 
+// The room's media and files (gallery.rs)
+
+/// Events asked per page of the gallery's history (one batch of the
+/// event cache's back pagination).
+pub(crate) const GALLERY_BATCH_EVENTS: u16 = 50;
+/// Batches at most per "media_more": a room of talk may hold no picture in
+/// a batch, and the paging stops after these whatever it found.
+pub(crate) const GALLERY_PAGE_BATCHES: u32 = 6;
+/// A "media_more" stops once this many new pictures, videos and files came.
+pub(crate) const GALLERY_PAGE_ITEMS: usize = 30;
+/// The gallery lists at most this many (pictures and files together), and
+/// asks no further page beyond them.
+pub(crate) const GALLERY_MAX_ITEMS: usize = 1000;
+
+// Link previews (link_preview.rs)
+
+/// A link longer than this is not previewed.
+pub(crate) const PREVIEW_URL_MAX: usize = 2048;
+/// A preview's title is cut to this many characters.
+pub(crate) const PREVIEW_TITLE_CHARS: usize = 160;
+/// The small picture of a preview: the side of the thumbnail asked for.
+pub(crate) const PREVIEW_IMAGE_PX: u32 = 128;
+/// A preview's picture larger than this is not kept (the card shows none).
+pub(crate) const PREVIEW_IMAGE_MAX_BYTES: usize = 256 * 1024;
+/// Previews (and their pictures) asked from the server at a time.
+pub(crate) const PREVIEW_FETCHES_AT_ONCE: usize = 2;
+/// Previews kept in memory per account, answers without one included.
+pub(crate) const PREVIEW_CACHE: usize = 300;
+
 // Power levels (Synapse's defaults, as Element sends them)
 
 pub(crate) const POWER_MOD: i64 = 50;

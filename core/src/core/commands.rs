@@ -7,7 +7,7 @@ use super::*;
 
 /// Commands sent many times a minute while a room is used.
 pub(crate) const FREQUENT_COMMANDS: &[&str] =
-    &["paginate_back", "mark_read", "get_media", "typing", "fetch_emote", "save_draft", "image_packs"];
+    &["paginate_back", "mark_read", "get_media", "typing", "fetch_emote", "save_draft", "image_packs", "url_preview", "media_more"];
 
 impl Core {
     pub(crate) fn dispatch(&'static self, v: Value) {
@@ -122,6 +122,12 @@ impl Core {
                 Ok(())
             }
             MarkThreadRead { private } => self.mark_thread_read(private.unwrap_or(false)).await,
+            OpenMedia { room_id } => self.open_media(&room_id).await,
+            MediaMore { room_id } => self.media_more(&room_id).await,
+            CloseMedia => {
+                self.close_media().await;
+                Ok(())
+            }
             PushSet { endpoint, gateway, old, lang } => self.push_set(&endpoint, &gateway, given(&old), given(&lang)).await,
             PushRemove { endpoint } => self.push_remove(&endpoint).await,
             PushCheck { endpoint } => self.push_check(&endpoint).await,
@@ -165,6 +171,7 @@ impl Core {
                 self.get_media(&room_id, &event_id, thumb.unwrap_or(false), dest_dir).await
             }
             FetchEmote { mxc } => self.fetch_emote(&mxc).await,
+            UrlPreview { room_id, link, mode } => self.url_preview(&room_id, &link, &mode).await,
             ImagePacks { room_id } => self.image_packs(&room_id).await,
             AddUserEmote { shortcode, mxc } => self.add_user_emote(&shortcode, &mxc).await,
             AddUserEmoteFile { shortcode, path, w, h } => self.add_user_emote_file(&shortcode, &path, w, h).await,

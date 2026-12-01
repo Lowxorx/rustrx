@@ -429,6 +429,32 @@ SilicaFlickable {
             onChosen: rustrx.videoTier = value
         }
 
+        // pictures and videos fetched as they come into view, in direct
+        // chats and invite-only rooms only, or at a tap (the author's ask,
+        // 0.8.7); one's own always show (MessageDelegate.held)
+        ChoiceBox {
+            //% "Load pictures and videos automatically"
+            label: qsTrId("rustrx-la-media-autoload")
+            value: app.settings.mediaAutoload
+            choices: [{
+                //% "Always"
+                value: "always", text: qsTrId("rustrx-me-media-autoload-always"),
+                //% "Pictures and videos load as they come into view."
+                hint: qsTrId("rustrx-la-media-autoload-always-hint")
+            }, {
+                //% "In private rooms only"
+                value: "private", text: qsTrId("rustrx-me-media-autoload-private"),
+                //% "Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video."
+                hint: qsTrId("rustrx-la-media-autoload-private-hint")
+            }, {
+                //% "Never"
+                value: "never", text: qsTrId("rustrx-me-media-autoload-never"),
+                //% "A tap loads a picture or video. Your own always show."
+                hint: qsTrId("rustrx-la-media-autoload-never-hint")
+            }]
+            onChosen: app.settings.mediaAutoload = value
+        }
+
         // GIFs move while in view, once or on a loop (the author's ask,
         // 0.8); a tap and the full screen play them either way
         TextSwitch {

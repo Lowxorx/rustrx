@@ -1281,7 +1281,15 @@ impl Core {
         let room = self.room(room_id).await?;
         let client = self.client().await?;
         let tl = self.timeline_holding(&room, Some(event_id)).await?;
-        let item = tl.item_by_event_id(&EventId::parse(&event_id)?).await.context("event not in timeline")?;
+        let event = EventId::parse(event_id)?;
+        let mut item = tl.item_by_event_id(&event).await;
+        // a picture or file of the media page older than the chat's history
+        if item.is_none() {
+            if let Some(gallery) = self.gallery_timeline(room.room_id()).await {
+                item = gallery.item_by_event_id(&event).await;
+            }
+        }
+        let item = item.context("event not in timeline")?;
         // what the event says of its file: the type, and the size where the
         // file itself is asked (a thumbnail's own size is not known)
         let msgtype = item.content().as_message().map(|m| m.msgtype());

@@ -88,6 +88,8 @@ class PrivateSettings : public QObject
     Q_PROPERTY(bool secretsNoticeSeen READ secretsNoticeSeen WRITE setSecretsNoticeSeen NOTIFY secretsNoticeSeenChanged)
     Q_PROPERTY(bool callNoticeSeen READ callNoticeSeen WRITE setCallNoticeSeen NOTIFY callNoticeSeenChanged)
     Q_PROPERTY(QString searchHistory READ searchHistory WRITE setSearchHistory NOTIFY searchHistoryChanged)
+    Q_PROPERTY(QString mediaAutoload READ mediaAutoload WRITE setMediaAutoload NOTIFY mediaAutoloadChanged)
+    Q_PROPERTY(QString linkPreviews READ linkPreviews WRITE setLinkPreviews NOTIFY linkPreviewsChanged)
 public:
     explicit PrivateSettings(QObject *parent = nullptr);
 
@@ -119,6 +121,10 @@ public:
     void setCallNoticeSeen(bool v) { set("callNoticeSeen", v); }
     QString searchHistory() const { return get("searchHistory").toString(); }
     void setSearchHistory(const QString &v) { set("searchHistory", v); }
+    QString mediaAutoload() const { return get("mediaAutoload").toString(); }
+    void setMediaAutoload(const QString &v) { set("mediaAutoload", v); }
+    QString linkPreviews() const { return get("linkPreviews").toString(); }
+    void setLinkPreviews(const QString &v) { set("linkPreviews", v); }
 
 signals:
     void sendReceiptsChanged();
@@ -135,6 +141,8 @@ signals:
     void secretsNoticeSeenChanged();
     void callNoticeSeenChanged();
     void searchHistoryChanged();
+    void mediaAutoloadChanged();
+    void linkPreviewsChanged();
 
 private:
     QVariant get(const char *key) const;

@@ -53,6 +53,8 @@ static const QList<Entry> &entries()
         { "secretsNoticeSeen", false },
         { "callNoticeSeen", false },
         { "searchHistory", QStringLiteral("[]") },
+        { "mediaAutoload", QStringLiteral("always") },
+        { "linkPreviews", QStringLiteral("unencrypted") },
     };
     return list;
 }

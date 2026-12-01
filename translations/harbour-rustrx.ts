@@ -4284,5 +4284,101 @@
         <extracomment>the new custom emoji&apos;s name, typed as :name: in a message</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-tap-to-load">
+        <source>Tap to load</source>
+        <extracomment>in place of a picture or video not loaded by the setting &quot;Load pictures and videos automatically&quot;; a tap loads it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-autoload">
+        <source>Load pictures and videos automatically</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-media-autoload-always">
+        <source>Always</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-autoload-always-hint">
+        <source>Pictures and videos load as they come into view.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-media-autoload-private">
+        <source>In private rooms only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-autoload-private-hint">
+        <source>Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-media-autoload-never">
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-autoload-never-hint">
+        <source>A tap loads a picture or video. Your own always show.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-link-previews">
+        <source>Link previews</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-link-previews-off">
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-link-previews-off-hint">
+        <source>Links show as text only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-link-previews-unencrypted">
+        <source>Unencrypted rooms only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-link-previews-unencrypted-hint">
+        <source>A card with the page&apos;s title and picture under a link, in rooms without encryption. Your server fetches the page, so it learns the link.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-link-previews-everywhere">
+        <source>Everywhere</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-link-previews-everywhere-hint">
+        <source>Also in encrypted rooms. Your server fetches each page, so it learns the links sent to you there, which the encryption otherwise keeps from it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-media-files">
+        <source>Media and files</source>
+        <extracomment>room page line: opens the room&apos;s pictures, videos and files</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-media-pictures">
+        <source>Media</source>
+        <extracomment>the tab of a room&apos;s pictures and videos (Media and files)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-media-files">
+        <source>Files</source>
+        <extracomment>the tab of a room&apos;s files (Media and files)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-none">
+        <source>No pictures or videos</source>
+        <extracomment>Media and files: no picture or video found</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-none-recent">
+        <source>In the latest messages</source>
+        <extracomment>under &quot;No pictures or videos&quot; / &quot;No files&quot; while older messages were not looked at</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-files-none">
+        <source>No files</source>
+        <extracomment>Media and files: no file found</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-media-older">
+        <source>Search older messages</source>
+        <extracomment>Media and files: looks for pictures, videos and files in older messages (one page more)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

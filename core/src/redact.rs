@@ -202,7 +202,13 @@ mod tests {
     /// `bearer ` out of SECRET_KEYS (the Bearer probe stays).
     #[test]
     fn secrets_and_content_go_ids_and_codes_stay() {
-        let cases: [(&str, &[&str], &[&str]); 9] = [
+        let cases: [(&str, &[&str], &[&str]); 10] = [
+            // a link preview's failure: the previewed link is the query (link_preview.rs)
+            (
+                "ERROR matrix_sdk::http_client: Error while sending request: Reqwest(reqwest::Error { kind: Request, url: \"https://matrix.example.org/_matrix/client/v1/media/preview_url?url=https%3A%2F%2Fprobe.example%2FPROBE\", source: hyper::Error(Connect) })",
+                &["PROBE", "probe.example", "url="],
+                &["/_matrix/client/v1/media/preview_url?", "Connect"],
+            ),
             (
                 "ERROR matrix_sdk::http_client: Error while sending request: Reqwest(reqwest::Error { kind: Request, url: \"https://matrix.example.org/_matrix/client/v3/sync?since=s123_PROBE&timeout=30000\", source: hyper::Error(Connect) })",
                 &["PROBE", "since=", "timeout="],

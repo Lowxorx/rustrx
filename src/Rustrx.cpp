@@ -21,6 +21,7 @@
 #include "DevHook.h"
 #include "Media.h"
 #include "OpenCheck.h"
+#include "PrivateSettings.h"
 #include "RoomLists.h"
 #include "RoomModel.h"
 #include "ShareAdaptor.h"
@@ -227,6 +228,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     , m_media(new Media(&m_settings, this))
     , m_timeline(new TimelineModel(this))
     , m_thread(new TimelineModel(this))
+    , m_galleryPictures(new TimelineModel(this))
+    , m_galleryFiles(new TimelineModel(this))
 {
     s_instance = this;
     m_dataDir = dataDir;
@@ -302,6 +305,13 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     connect(m_timeline, &TimelineModel::emoteWanted, this, [this](const QString &mxc) {
         command({ { "cmd", "fetch_emote" }, { "mxc", mxc } });
     });
+    // "Link previews" changed: asked again under the new setting (a card
+    // the new one does not allow is hidden by the chat at once)
+    if (PrivateStore *store = PrivateStore::instance())
+        connect(store, &PrivateStore::changed, this, [this](const QString &key) {
+            if (key == QLatin1String("linkPreviews"))
+                forgetPreviews();
+        });
     m_since.start();
     m_settle = new QTimer(this);
     m_settle->setSingleShot(true);
@@ -1149,7 +1159,8 @@ void Rustrx::commandTo(int key, const QVariantMap &cmd)
     static const QStringList frequent{ QStringLiteral("paginate_back"), QStringLiteral("mark_read"),
                                        QStringLiteral("get_media"), QStringLiteral("typing"),
                                        QStringLiteral("fetch_emote"), QStringLiteral("save_draft"),
-                                       QStringLiteral("image_packs") };
+                                       QStringLiteral("image_packs"), QStringLiteral("url_preview"),
+                                       QStringLiteral("media_more") };
     const QString name = cmd.value("cmd").toString();
     if (rc)
         qWarning().noquote() << "command" << name << "account" << key << "rc" << rc;
@@ -1271,6 +1282,75 @@ void Rustrx::closeThread()
     m_threadRoot.clear();
     m_thread->clear();
     command({ { "cmd", "close_thread" } });
+}
+
+void Rustrx::openMedia(const QString &roomId)
+{
+    m_galleryRoomId = roomId;
+    m_galleryPictures->clear();
+    m_galleryFiles->clear();
+    m_galleryLoaded = false;
+    m_galleryLoading = false;
+    m_galleryMore = false;
+    emit galleryChanged();
+    command({ { "cmd", "open_media" }, { "room_id", roomId } });
+}
+
+void Rustrx::mediaMore()
+{
+    if (m_galleryRoomId.isEmpty() || m_galleryLoading || !m_galleryMore)
+        return;
+    // at once, so a list scrolled to its end asks once
+    m_galleryLoading = true;
+    emit galleryChanged();
+    command({ { "cmd", "media_more" }, { "room_id", m_galleryRoomId } });
+}
+
+void Rustrx::closeMedia()
+{
+    if (m_galleryRoomId.isEmpty())
+        return;
+    m_galleryRoomId.clear();
+    m_galleryPictures->clear();
+    m_galleryFiles->clear();
+    m_galleryLoaded = false;
+    m_galleryLoading = false;
+    m_galleryMore = false;
+    emit galleryChanged();
+    command({ { "cmd", "close_media" } });
+}
+
+QVariantMap Rustrx::linkPreview(const QString &roomId, const QString &url)
+{
+    const auto known = m_previews.constFind(url);
+    if (known != m_previews.constEnd())
+        return known.value();
+    if (m_previewsAsked.contains(url))
+        return QVariantMap();
+    // a long run's: from the start again (the rows on screen keep theirs)
+    if (m_previewsAsked.size() >= Keys::kPreviewsKept)
+        forgetPreviews();
+    // the setting, checked again by the core: an encrypted room's link (or
+    // one whose encryption is not known) goes out only with "everywhere"
+    const QString mode = PrivateStore::instance()
+            ? PrivateStore::instance()->value(QStringLiteral("linkPreviews")).toString()
+            : PrivateStore::defaultValue(QStringLiteral("linkPreviews")).toString();
+    if (mode == QLatin1String("off"))
+        return QVariantMap();
+    if (mode != QLatin1String("everywhere")) {
+        const QVariantMap info = roomInfo(roomId);
+        if (!info.contains(QStringLiteral("encrypted")) || info.value(QStringLiteral("encrypted")).toBool())
+            return QVariantMap();
+    }
+    m_previewsAsked.insert(url);
+    command({ { "cmd", "url_preview" }, { "room_id", roomId }, { "link", url }, { "mode", mode } });
+    return QVariantMap();
+}
+
+void Rustrx::forgetPreviews()
+{
+    m_previews.clear();
+    m_previewsAsked.clear();
 }
 
 void Rustrx::sendText(const QString &roomId, const QString &body, const QString &replyTo,
@@ -1574,6 +1654,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
             if (!m_threadRoot.isEmpty())
                 m_thread->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
                                        ev.value("path").toString());
+            if (m_galleryRoomId == ev.value("room_id").toString())
+                for (TimelineModel *model : { m_galleryPictures, m_galleryFiles })
+                    model->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
+                                        ev.value("path").toString());
         }
     } else if (type == QLatin1String("emote")) {
         const QString mxc = ev.value("mxc").toString(), path = ev.value("path").toString();
@@ -1583,6 +1667,30 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         m_timeline->setEmotePath(mxc, path);
         m_thread->setEmotePath(mxc, path);
         m_media->emoteArrived(mxc, path);
+    } else if (type == QLatin1String("room_media")) {
+        // the open media page's room only (a late answer for one closed is dropped)
+        if (ev.value("room_id").toString() == m_galleryRoomId) {
+            m_galleryPictures->setItems(ev.value("pictures").toList());
+            m_galleryFiles->setItems(ev.value("files").toList());
+            m_galleryLoaded = true;
+            m_galleryLoading = ev.value("loading").toBool();
+            m_galleryMore = ev.value("more").toBool();
+            emit galleryChanged();
+        }
+    } else if (type == QLatin1String("url_preview")) {
+        const QString url = ev.value("link").toString();
+        QVariantMap p;
+        p.insert(QStringLiteral("title"), ev.value("title").toString());
+        p.insert(QStringLiteral("site"), ev.value("site").toString());
+        // a picture too large to decode (UC3) is left out, as an emote's
+        const QString image = ev.value("image_path").toString();
+        if (!image.isEmpty() && m_pictures.ok(image))
+            p.insert(QStringLiteral("image_path"), image);
+        // one asked since the last forgetPreviews only
+        if (m_previewsAsked.contains(url)) {
+            m_previews.insert(url, p);
+            emit linkPreviewArrived(url);
+        }
     } else if (type == QLatin1String("thread_list")) {
         emit threadList(ev.value("room_id").toString(), ev.value("threads").toList(), ev.value("loading").toBool());
     } else if (type == QLatin1String("thread_timeline")) {
@@ -1701,14 +1809,17 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         if (m_mediaClearAccount == a->key) {
             m_mediaClearAccount = -1;
             QSet<QString> asked;
-            for (TimelineModel *model : { m_timeline, m_thread }) {
+            for (TimelineModel *model : { m_timeline, m_thread, m_galleryPictures, m_galleryFiles }) {
+                const bool gallery = model == m_galleryPictures || model == m_galleryFiles;
                 for (const auto &p : model->clearMediaPaths()) {
                     const QString key = p.first + (p.second ? QLatin1String("/t") : QLatin1String("/f"));
                     if (!asked.contains(key))
-                        m_media->getMedia(m_openRoomId, p.first, p.second);
+                        m_media->getMedia(gallery ? m_galleryRoomId : m_openRoomId, p.first, p.second);
                     asked.insert(key);
                 }
             }
+            // their pictures were in the media folder too
+            forgetPreviews();
         }
         emit storageInfo(ev);
     } else if (type == QLatin1String("keys_imported")) {
@@ -1864,6 +1975,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             m_timeline->clear();
             m_threadRoot.clear();
             m_thread->clear();
+            closeMedia();
+            forgetPreviews();
             m_media->clearEmotes();
             emit roomsLoadedChanged();
         }
@@ -2157,7 +2270,9 @@ bool Rustrx::switchAccount(int key)
     }
     qInfo() << "accounts: showing" << key;
     closeThread();
+    closeMedia();
     closeRoom();
+    forgetPreviews();
     m_media->clearEmotes();
     m_timeline->clearEmotes();
     m_thread->clearEmotes();

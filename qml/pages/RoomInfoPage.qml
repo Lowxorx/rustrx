@@ -269,6 +269,18 @@ Page {
                     text: qsTrId("rustrx-bt-room-search")
                     onClicked: pageStack.push(Qt.resolvedUrl("RoomSearchPage.qml"), { roomId: roomId, roomName: info.name || "" })
                 }
+                // the room's pictures and videos in a grid, its files in a
+                // list (MediaPage; the author's ask, 0.8.7)
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-image"
+                    iconSize: Theme.iconSizeMedium
+                    //: room page line: opens the room's pictures, videos and files
+                    //% "Media and files"
+                    text: qsTrId("rustrx-bt-media-files")
+                    onClicked: pageStack.push(Qt.resolvedUrl("MediaPage.qml"), { roomId: roomId, roomName: info.name || "" })
+                }
                 // the loaded messages as text into Documents; the dialog
                 // says that only they go (the room's own timeline only)
                 LinkRow {

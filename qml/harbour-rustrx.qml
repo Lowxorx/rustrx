@@ -86,6 +86,7 @@ ApplicationWindow {
     // the line under the message field that says the room sees you typing
     property alias typingHint: cfg.typingHint
     property alias showOnline: cfg.showOnline
+    property alias presenceMode: cfg.presenceMode
     property alias chatDetails: cfg.chatDetails
     property alias strangerInvites: cfg.strangerInvites
     // whether a room's pictures and videos load by themselves (Settings >
@@ -707,11 +708,16 @@ ApplicationWindow {
                  "member_names",
                  // what the pages ask for themselves: without it a row stays away
                  "own_room_profile", "get_auto_delete", "account_options",
+                 // a presence a server does not give: the page shows none
+                 "get_presence",
                  // choice boxes that go back and say why (ChoiceBox.revert)
                  "set_join_rule", "set_history_visibility", "set_notification_mode", "set_level",
                  "set_user_level", "set_default_notification_mode",
                  // the confirm view says it in place
-                 "forward"].indexOf(cmd) >= 0) return
+                 "forward",
+                 // the camera says it and looks on; the verification page drops
+                 // its "Show my code"; the room details leave the trust line out
+                 "verification_scan_qr", "verification_show_qr", "room_trust"].indexOf(cmd) >= 0) return
             // receipts go out while reading and are tried again in the core:
             // a weak network is no news to the reader
             if (cmd === "mark_read") return

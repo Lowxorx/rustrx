@@ -249,7 +249,8 @@ and a message's long-press menu can be put in your own order.
   permission to start services. A line in the events view shows it runs;
   tap it to open Rustrx, or quit it there.
 - Device verification by emoji comparison, incoming or started from
-  Settings (tested with nheko); another person's request comes as a
+  Settings (tested with nheko), or by a QR code one device shows and the
+  other scans; another person's request comes as a
   notification first and opens on a tap; restoring encrypted history with the
   recovery key; key backup; room key export and import.
 - Settings in four tabs. Account (Accounts with more than one): one's own
@@ -639,7 +640,7 @@ when a process exits after hiding or recreating its window.
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
-Not yet there: video calls, QR verification. Push through
+Not yet there: video calls. Push through
 UnifiedPush works with [Foghorn](https://openrepos.net/content/projectmoon/foghorn)
 as the distributor, calls included; the stand-in remains the fallback
 without one.

@@ -18,8 +18,9 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 
-// One person: their name and Matrix ID, whether we verified them, and
-// what can be done: a direct chat, verifying, ignoring, reporting; in a
+// One person: their name and Matrix ID, whether we verified them (and a
+// warning when their identity changed), their devices, and what can be
+// done: a direct chat, verifying, ignoring, reporting; in a
 // room their role, and with the power for it changing the role, muting,
 // removing, banning (and lifting a ban), revoking an invitation, each
 // with an optional reason. What we may comes from the room's power
@@ -35,8 +36,12 @@ Page {
     property string pendingDm
 
     function load() { rustrx.command({ cmd: "user_info", user_id: userId, room_id: roomId }) }
+    // their status message (rustrx.presence; asked for here, since sliding
+    // sync brings no presence)
+    readonly property string statusMsg: rustrx.presence.version >= 0 ? rustrx.presence.of(userId).status_msg || "" : ""
     Component.onCompleted: {
         load()
+        rustrx.command({ cmd: "get_presence", user_id: userId })
         // what one may in the room (removing their messages): app.roomMay
         if (roomId.length) rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
@@ -46,7 +51,8 @@ Page {
         onUserInfo: if (info.user_id === page.userId) { page.info = info; page.loaded = true }
         onErrorOccurred: {
             if (cmd === "user_info" || cmd === "kick" || cmd === "ban" || cmd === "unban"
-                    || cmd === "verify_user" || cmd === "set_user_level") { page.loaded = true; page.load() }
+                    || cmd === "verify_user" || cmd === "set_user_level"
+                    || cmd === "identity_pin" || cmd === "identity_withdraw") { page.loaded = true; page.load() }
             // a refused role goes back and says why (decision 3, 0.8 audit)
             if (cmd === "set_user_level" && page.roleBox) page.roleBox.revert(app.friendlyError(cmd, message))
             if (cmd === "redact_recent") page.removing = false
@@ -72,6 +78,9 @@ Page {
             //% "Removed %n of their messages"
             if (progress.finished) Notices.show(qsTrId("rustrx-no-redacted-recent", progress.done), Notice.Short)
         }
+        // their identity changed in the room this page is about, or the
+        // warning went: how it stands now
+        onIdentityWarnings: if (roomId === page.roomId && page.loaded) page.load()
         // a verification we started with them: its page (emoji to compare)
         onVerification: if (data.we_started && data.other_user === page.userId) app.showVerification(data)
         onDmReady: {
@@ -135,6 +144,8 @@ Page {
         rustrx.command(c)
     }
     readonly property string who: page.info.name || page.name || page.userId
+    readonly property bool identityChanged: page.info.identity_state === "pin_violation"
+                                            || page.info.identity_state === "verification_violation"
     // a space's member: a ban there reaches its rooms too
     readonly property bool inSpace: page.roomId.length > 0 && rustrx.roomInfo(page.roomId).is_space === true
     // removing their recent messages, while it runs
@@ -194,10 +205,17 @@ Page {
                 description: page.userId
             }
 
+            // the status message they set, as written (plain text)
+            Note {
+                kind: "status"
+                text: page.statusMsg
+            }
+
             // how it stands; lit once verified (0.8 audit: no interactive colour)
             Note {
                 kind: page.info.verified ? "paragraph" : "status"
-                visible: page.loaded && !page.info.is_self
+                // a changed identity says it in its own words below
+                visible: page.loaded && !page.info.is_self && !page.identityChanged
                 text: page.info.verified
                       //% "Verified: you compared emoji with them."
                       ? qsTrId("rustrx-la-user-verified")
@@ -217,11 +235,44 @@ Page {
                     rustrx.command({ cmd: "create_dm", user_id: page.userId })
                 }
             }
+            // their identity changed (the room's warning, Element's words):
+            // verify again, or take the warning away
+            Note {
+                kind: "error"
+                visible: page.loaded && page.identityChanged
+                text: page.info.identity_state === "verification_violation"
+                      //: person's page: their cross-signing identity changed after you had verified them
+                      //% "Their verified identity was reset. Verify them again, or withdraw the verification."
+                      ? qsTrId("rustrx-la-user-identity-reset-verified")
+                      //: person's page: their cross-signing identity changed since this phone first saw it
+                      //% "Their identity was reset. Verify them, or dismiss the warning if you expected it."
+                      : qsTrId("rustrx-la-user-identity-reset")
+            }
             PageButton {
                 visible: page.loaded && !page.info.is_self && page.info.has_identity && !page.info.verified
                 //% "Verify"
                 text: qsTrId("rustrx-bt-verify-user")
                 onClicked: rustrx.command({ cmd: "verify_user", user_id: page.userId })
+            }
+            PageButton {
+                visible: page.loaded && page.info.identity_state === "verification_violation"
+                //: person's page, after their verified identity changed: they count as unverified from now on
+                //% "Withdraw verification"
+                text: qsTrId("rustrx-bt-withdraw-verification")
+                onClicked: {
+                    page.loaded = false
+                    rustrx.command({ cmd: "identity_withdraw", user_id: page.userId, room_id: page.roomId })
+                }
+            }
+            PageButton {
+                visible: page.loaded && page.info.identity_state === "pin_violation"
+                //: person's page, after their identity changed: accepts the new identity as theirs
+                //% "Dismiss the warning"
+                text: qsTrId("rustrx-bt-dismiss-identity-warning")
+                onClicked: {
+                    page.loaded = false
+                    rustrx.command({ cmd: "identity_pin", user_id: page.userId, room_id: page.roomId })
+                }
             }
             PageButton {
                 visible: page.loaded && !page.info.is_self
@@ -238,6 +289,66 @@ Page {
                         core.command({ cmd: ignored ? "unignore_user" : "ignore_user", user_id: uid })
                         p.load()
                     })
+                }
+            }
+
+            // their devices, each with its trust: the check for one we
+            // trust, the warning for one its owner did not verify (as the
+            // own list's), nothing for one only its owner vouches for.
+            // Read only; the device ID always shows, the name is theirs
+            SectionHeader {
+                visible: page.loaded && !page.info.is_self && !!page.info.devices && page.info.devices.length > 0
+                text: qsTrId("rustrx-se-devices")
+            }
+            Repeater {
+                model: page.loaded && !page.info.is_self && page.info.devices ? page.info.devices : []
+                Item {
+                    width: column.width
+                    height: Math.max(Theme.itemSizeSmall, deviceText.height + 2 * Theme.paddingSmall)
+                    StateIcon {
+                        anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                        level: modelData.trust === "verified" ? "good" : ""
+                    }
+                    Image {
+                        visible: modelData.trust === "unsigned"
+                        anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                        sourceSize.width: Theme.iconSizeMedium
+                        sourceSize.height: Theme.iconSizeMedium
+                        source: visible ? "image://theme/icon-m-warning?" + Theme.errorColor : ""
+                    }
+                    Column {
+                        id: deviceText
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            leftMargin: Theme.horizontalPageMargin
+                            rightMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingMedium
+                            verticalCenter: parent.verticalCenter
+                        }
+                        Label {
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            text: modelData.name || modelData.device_id
+                        }
+                        Label {
+                            visible: !!modelData.name
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.secondaryColor
+                            text: modelData.device_id
+                        }
+                        Label {
+                            visible: modelData.trust === "unsigned"
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.errorColor
+                            //: person's page, under one of their devices that they did not verify themselves
+                            //% "Not verified by its owner"
+                            text: qsTrId("rustrx-la-device-not-signed")
+                        }
+                    }
                 }
             }
 

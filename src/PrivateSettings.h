@@ -78,6 +78,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(bool readWhenShown READ readWhenShown WRITE setReadWhenShown NOTIFY readWhenShownChanged)
     Q_PROPERTY(bool sendTyping READ sendTyping WRITE setSendTyping NOTIFY sendTypingChanged)
     Q_PROPERTY(bool showOnline READ showOnline WRITE setShowOnline NOTIFY showOnlineChanged)
+    Q_PROPERTY(QString presenceMode READ presenceMode WRITE setPresenceMode NOTIFY presenceModeChanged)
     Q_PROPERTY(bool chatDetails READ chatDetails WRITE setChatDetails NOTIFY chatDetailsChanged)
     Q_PROPERTY(bool strangerInvites READ strangerInvites WRITE setStrangerInvites NOTIFY strangerInvitesChanged)
     Q_PROPERTY(bool notifyText READ notifyText WRITE setNotifyText NOTIFY notifyTextChanged)
@@ -101,6 +102,8 @@ public:
     void setSendTyping(bool v) { set("sendTyping", v); }
     bool showOnline() const { return get("showOnline").toBool(); }
     void setShowOnline(bool v) { set("showOnline", v); }
+    QString presenceMode() const { return get("presenceMode").toString(); }
+    void setPresenceMode(const QString &v) { set("presenceMode", v); }
     bool chatDetails() const { return get("chatDetails").toBool(); }
     void setChatDetails(bool v) { set("chatDetails", v); }
     bool strangerInvites() const { return get("strangerInvites").toBool(); }
@@ -131,6 +134,7 @@ signals:
     void readWhenShownChanged();
     void sendTypingChanged();
     void showOnlineChanged();
+    void presenceModeChanged();
     void chatDetailsChanged();
     void strangerInvitesChanged();
     void notifyTextChanged();

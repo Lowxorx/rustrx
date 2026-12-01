@@ -191,6 +191,28 @@ void RoomLists::setHideMuted(bool on)
         setTabValue(QLatin1String(Keys::kHideMuted), on);
 }
 
+bool RoomLists::unreadOnly() const
+{
+    return tabValue(m_currentTab, QLatin1String(Keys::kUnreadOnly), Keys::kUnreadOnlyDefault).toBool();
+}
+
+void RoomLists::setUnreadOnly(bool on)
+{
+    if (on != unreadOnly())
+        setTabValue(QLatin1String(Keys::kUnreadOnly), on);
+}
+
+bool RoomLists::mentionsOnly() const
+{
+    return tabValue(m_currentTab, QLatin1String(Keys::kMentionsOnly), Keys::kMentionsOnlyDefault).toBool();
+}
+
+void RoomLists::setMentionsOnly(bool on)
+{
+    if (on != mentionsOnly())
+        setTabValue(QLatin1String(Keys::kMentionsOnly), on);
+}
+
 bool RoomLists::lowLast() const
 {
     return tabValue(m_currentTab, QLatin1String(Keys::kLowLast), Keys::kLowLastDefault).toBool();
@@ -212,6 +234,9 @@ RoomLists::TabOrder RoomLists::tabOrder(const QString &kind) const
     o.byName = order == QLatin1String("name");
     // "Hide muted" is each tab's own
     o.hideMuted = tabValue(kind, QLatin1String(Keys::kHideMuted), Keys::kHideMutedDefault).toBool();
+    // "Unread" and "Mentions" too
+    o.unreadOnly = tabValue(kind, QLatin1String(Keys::kUnreadOnly), Keys::kUnreadOnlyDefault).toBool();
+    o.mentionsOnly = tabValue(kind, QLatin1String(Keys::kMentionsOnly), Keys::kMentionsOnlyDefault).toBool();
     // made only for the order by name (a QCollator per sort, used or not)
     if (o.byName && !m_collator)
         m_collator.reset(new QCollator);
@@ -253,6 +278,7 @@ void RoomLists::readRow(Row &r) const
     r.notifications = m.value(QStringLiteral("notifications")).toInt();
     // the same number the row badge shows
     r.badge = badgeCount(m);
+    r.highlights = m.value(QStringLiteral("highlights")).toInt();
     r.name = m.value(QStringLiteral("name")).toString();
     // the search in the filter menu: only rooms whose name or address
     // contains it (the unread counts still count every room)
@@ -274,21 +300,26 @@ uint RoomLists::tabsOf(const Row &r) const
         return 1u << TabSpaces;
     if (!r.shown)
         return 0;
-    // "Hide muted" in the filter menu, as the tab has it (invitations always show)
-    const bool mutedRoom = r.muted && !r.invited;
+    // "Hide muted", "Unread" and "Mentions" in the filter menu, as the tab
+    // has them (invitations always show)
+    const auto hidden = [&r](const TabOrder &o) {
+        if (r.invited)
+            return false;
+        return (r.muted && o.hideMuted) || (o.unreadOnly && r.badge == 0) || (o.mentionsOnly && r.highlights == 0);
+    };
     uint tabs = 0;
     if (r.dm) {
-        if (!(mutedRoom && m_order[TabPeople].hideMuted))
+        if (!hidden(m_order[TabPeople]))
             tabs |= 1u << TabPeople;
-    } else if (!(mutedRoom && m_order[TabRooms].hideMuted)) {
+    } else if (!hidden(m_order[TabRooms])) {
         tabs |= 1u << TabRooms;
     }
     // the one list keeps the core's order (by activity) across rooms and
     // people; joining the two lists would put every room first
-    if (!(mutedRoom && m_order[TabAll].hideMuted))
+    if (!hidden(m_order[TabAll]))
         tabs |= 1u << TabAll;
     // the Favs tab mixes rooms and people, by activity, no sections
-    if (r.fav && !r.invited && !(mutedRoom && m_order[TabFavs].hideMuted))
+    if (r.fav && !r.invited && !hidden(m_order[TabFavs]))
         tabs |= 1u << TabFavs;
     return tabs;
 }

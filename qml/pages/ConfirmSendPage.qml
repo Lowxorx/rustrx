@@ -40,8 +40,12 @@ ShortPage {
     property string text
     property string fileName
     property string picture
-    // a forward: the message and its room, and the page to come back to
+    // a forward: the message and its room, and the page to come back to;
+    // several (SelectPage): eventIds, oldest first, sent one after another
+    // so they arrive in their order
     property string eventId
+    property var eventIds: []
+    property int forwardAt
     property string fromRoom
     property Item backTo
     // a forward on its way, or why it failed
@@ -60,7 +64,17 @@ ShortPage {
         return out.join("\n")
     }
 
+    function forwardNext() {
+        rustrx.command({ cmd: "forward", room_id: page.fromRoom, event_id: page.eventIds[page.forwardAt], to_room: page.roomId })
+    }
     function send() {
+        if (eventIds.length) {
+            page.error = ""
+            page.sending = true
+            // after a failure Send goes on from the one that failed
+            forwardNext()
+            return
+        }
         if (eventId.length) {
             page.error = ""
             page.sending = true
@@ -79,7 +93,14 @@ ShortPage {
     Connections {
         target: rustrx
         onForwarded: {
-            if (!page.sending || eventId !== page.eventId || toRoom !== page.roomId) return
+            if (!page.sending || toRoom !== page.roomId) return
+            if (page.eventIds.length) {
+                if (eventId !== page.eventIds[page.forwardAt]) return
+                page.forwardAt++
+                if (page.forwardAt < page.eventIds.length) { page.forwardNext(); return }
+            } else if (eventId !== page.eventId) {
+                return
+            }
             page.sending = false
             //: %1 the room or chat it went to
             //% "Forwarded to %1"

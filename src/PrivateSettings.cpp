@@ -43,6 +43,7 @@ static const QList<Entry> &entries()
         { "readWhenShown", true },
         { "sendTyping", true },
         { "showOnline", false },
+        { "presenceMode", QStringLiteral("auto") },
         { "chatDetails", true },
         { "strangerInvites", true },
         { "notifyText", true },

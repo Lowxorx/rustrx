@@ -25,12 +25,17 @@ import "../components"
 // page that pushed this one (LinkDevicePage) follows the rest. Logged out,
 // it is the code a logged-in device shows, to log in with; QrLoginPage
 // takes over. A code of the wrong kind is said so, and the camera looks on.
+// With verifyFlow, it is the code another device shows to verify with
+// (VerificationPage): read, it goes to that verification and the page
+// goes back to it.
 Page {
     id: page
     // the viewfinder is laid out for portrait (as on CameraPage)
     allowedOrientations: Orientation.Portrait
 
     property bool grant
+    // a verification's flow id: its QR code, not a login's
+    property string verifyFlow
     // a picture is being read, a code went to the core and waits for its
     // answer, the answer came and the next page has the login
     property bool reading
@@ -44,7 +49,7 @@ Page {
         var w = Math.min(video.width, Tunables.qrScanWidth)
         reading = video.grabToImage(function(result) {
             page.reading = false
-            if (!page.sent && rustrx.readQr(result)) {
+            if (!page.sent && rustrx.readQr(result, page.verifyFlow)) {
                 page.sent = true
                 page.refusal = ""
             }
@@ -72,12 +77,29 @@ Page {
     }
 
     // backed out while a code was on its way: that login is not wanted
-    Component.onDestruction: if (sent && !handedOver) rustrx.command({ cmd: "login_cancel" })
+    // (a verification's page cancels its own)
+    Component.onDestruction: if (sent && !handedOver && !verifyFlow.length) rustrx.command({ cmd: "login_cancel" })
 
     Connections {
         target: rustrx
         onQrGrant: if (page.grant && page.sent && !page.handedOver) page.answer(progress)
         onQrLogin: if (!page.grant && page.sent && !page.handedOver) page.answer(progress)
+        // the verification took the code (or ended meanwhile): back to its page
+        onQrVerification: if (page.verifyFlow.length && data.flow_id === page.verifyFlow && !page.handedOver) {
+            page.handedOver = true
+            pageStack.pop()
+        }
+        onVerification: if (page.verifyFlow.length && data.flow_id === page.verifyFlow && !page.handedOver
+                            && (data.state === "cancelled" || data.state === "done")) {
+            page.handedOver = true
+            pageStack.pop()
+        }
+        onErrorOccurred: if (page.verifyFlow.length && cmd === "verification_scan_qr" && page.sent) {
+            //: camera page while verifying: the code seen belongs to something else
+            //% "This is not the other device's verification code."
+            page.refusal = qsTrId("rustrx-la-qr-scan-not-verification")
+            again.restart()
+        }
         onLoginError: {
             if (page.grant || !page.sent || page.handedOver) return
             page.handedOver = true
@@ -164,6 +186,10 @@ Page {
                     ? qsTrId("rustrx-la-qr-scan-reading")
                     : camera.cameraStatus !== Camera.ActiveStatus
                       ? qsTrId("rustrx-la-camera-starting")
+                      : page.verifyFlow.length
+                        //: camera page while verifying, at the bottom
+                        //% "Point the camera at the QR code the other device shows."
+                        ? qsTrId("rustrx-la-qr-scan-verify")
                       : page.grant
                         //% "Point the camera at the QR code the new device shows."
                         ? qsTrId("rustrx-la-qr-scan-grant")

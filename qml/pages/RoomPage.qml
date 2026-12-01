@@ -404,10 +404,15 @@ Page {
             if (!page.positioned) { page.seekPages = Tunables.readSeekPages; page.position() }
         }
         onTyping: if (roomId === page.roomId) page.typingNames = names
+        onIdentityWarnings: if (roomId === page.roomId) page.identityWarnings = warnings
         onImagePacks: if (roomId === page.roomId) page.packs = packs
         // (its notice is the app's, harbour-rustrx.qml: one may come from Settings)
         onEmoteAdded: rustrx.command({ cmd: "image_packs", room_id: page.roomId })
     }
+
+    // the people here whose identity changed ({user_id, name, state}): the
+    // first one's warning above the composer, as Element X shows one
+    property var identityWarnings: []
 
     // the room's picture beside its name in the header, kept current with
     // the room list (a new picture comes with the sync)
@@ -757,6 +762,25 @@ Page {
                 }
             }
 
+            // someone's identity changed (identity_warnings): their page
+            // says more and offers what to do
+            Loader {
+                width: parent.width
+                active: page.identityWarnings.length > 0
+                sourceComponent: BannerItem {
+                    readonly property var warning: page.identityWarnings[0]
+                    onClicked: pageStack.push(Qt.resolvedUrl("UserPage.qml"),
+                                              { userId: warning.user_id, roomId: page.roomId, name: warning.name })
+                    text: warning.state === "verification_violation"
+                          //: %1 the person's name in the room
+                          //% "%1's verified identity was reset. Tap to review it."
+                          ? qsTrId("rustrx-la-banner-identity-reset-verified").arg(warning.name)
+                          //: %1 the person's name in the room
+                          //% "%1's identity was reset. Tap to review it."
+                          : qsTrId("rustrx-la-banner-identity-reset").arg(warning.name)
+                }
+            }
+
             Composer {
                 id: composer
                 roomId: page.roomId
@@ -875,18 +899,23 @@ Page {
                 PageHeader {
                     title: page.hasDraft ? qsTrId("rustrx-me-attach-media") : qsTrId("rustrx-me-send-media")
                 }
+                // and one's place: the push-up menu has its four entries
                 Repeater {
                     model: [
                         //% "Pictures"
                         { videos: false, text: qsTrId("rustrx-la-media-pictures"), icon: "image://theme/icon-m-image" },
                         //% "Videos"
-                        { videos: true, text: qsTrId("rustrx-la-media-videos"), icon: "image://theme/icon-m-video" }
+                        { videos: true, text: qsTrId("rustrx-la-media-videos"), icon: "image://theme/icon-m-video" },
+                        //: the attachment choice: send where you are now
+                        //% "Location"
+                        { location: true, text: qsTrId("rustrx-la-media-location"), icon: "image://theme/icon-m-location" }
                     ]
                     BackgroundItem {
                         id: choiceRow
                         width: parent.width
                         height: Theme.itemSizeMedium
-                        onClicked: page.pickMedia(modelData.videos)
+                        onClicked: modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
+                                                      : page.pickMedia(modelData.videos)
                         Icon {
                             id: choiceIcon
                             x: Theme.horizontalPageMargin

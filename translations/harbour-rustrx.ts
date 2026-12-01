@@ -4380,5 +4380,226 @@
         <extracomment>Media and files: looks for pictures, videos and files in older messages (one page more)</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-ver-choose">
+        <source>Compare emoji, or verify with a QR code.</source>
+        <extracomment>verification page, when the other device can also do a QR code</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-qr-shown">
+        <source>Scan this code with the other device.</source>
+        <extracomment>verification page, above this phone&apos;s QR code</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-qr-scanned">
+        <source>The other device scanned this code. Does it say the scan worked?</source>
+        <extracomment>verification page, after the other device scanned this phone&apos;s code; answered with Yes, it worked or No</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-qr-read">
+        <source>Code read. Waiting for the other device to confirm…</source>
+        <extracomment>verification page, after this phone scanned the other device&apos;s code</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-ver-scan-qr">
+        <source>Scan their code</source>
+        <extracomment>verification page: opens the camera for the other device&apos;s QR code</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-ver-show-qr">
+        <source>Show my code</source>
+        <extracomment>verification page: shows this phone&apos;s QR code for the other device to scan</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-ver-qr-yes">
+        <source>Yes, it worked</source>
+        <extracomment>verification page: the other device says the scan of this phone&apos;s code worked</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-ver-qr-no">
+        <source>No</source>
+        <extracomment>verification page: the other device does not say the scan worked; cancels the verification</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-qr-scan-not-verification">
+        <source>This is not the other device&apos;s verification code.</source>
+        <extracomment>camera page while verifying: the code seen belongs to something else</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-qr-scan-verify">
+        <source>Point the camera at the QR code the other device shows.</source>
+        <extracomment>camera page while verifying, at the bottom</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-user-identity-reset-verified">
+        <source>Their verified identity was reset. Verify them again, or withdraw the verification.</source>
+        <extracomment>person&apos;s page: their cross-signing identity changed after you had verified them</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-user-identity-reset">
+        <source>Their identity was reset. Verify them, or dismiss the warning if you expected it.</source>
+        <extracomment>person&apos;s page: their cross-signing identity changed since this phone first saw it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-withdraw-verification">
+        <source>Withdraw verification</source>
+        <extracomment>person&apos;s page, after their verified identity changed: they count as unverified from now on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-dismiss-identity-warning">
+        <source>Dismiss the warning</source>
+        <extracomment>person&apos;s page, after their identity changed: accepts the new identity as theirs</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-device-not-signed">
+        <source>Not verified by its owner</source>
+        <extracomment>person&apos;s page, under one of their devices that they did not verify themselves</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-trust-unsigned" numerus="yes">
+        <source>%n members have a device they did not verify.</source>
+        <extracomment>%n members with at least one device they did not verify themselves</extracomment>
+        <translation>
+            <numerusform>%n member has a device they did not verify.</numerusform>
+            <numerusform>%n members have a device they did not verify.</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-room-trust-verified">
+        <source>You verified everyone here.</source>
+        <extracomment>room details, under Encryption: every other member is verified</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-banner-identity-reset-verified">
+        <source>%1&apos;s verified identity was reset. Tap to review it.</source>
+        <extracomment>%1 the person&apos;s name in the room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-banner-identity-reset">
+        <source>%1&apos;s identity was reset. Tap to review it.</source>
+        <extracomment>%1 the person&apos;s name in the room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-filter-unread">
+        <source>Unread</source>
+        <extracomment>room list filter: only rooms and chats with unread messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-filter-mentions">
+        <source>Mentions</source>
+        <extracomment>room list filter: only rooms and chats where someone mentioned you</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-mentions">
+        <source>No mentions</source>
+        <extracomment>the room list is empty because the Mentions filter is on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-unread">
+        <source>Nothing unread</source>
+        <extracomment>the room list is empty because the Unread filter is on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-filter-empty-hint">
+        <source>The filter icon at the top shows the other rooms again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-presence">
+        <source>Status</source>
+        <extracomment>Settings &gt; Account: what others see of you (Matrix presence)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-presence-auto">
+        <source>Automatic</source>
+        <extracomment>presence: chosen by Rustrx</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-presence-online-off">
+        <source>Show me as online is off in Privacy: others see you as offline.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-presence-auto-hint">
+        <source>Online while Rustrx is open in front, away while it is in the background.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-presence-online">
+        <source>Online</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-presence-online-hint">
+        <source>Online while Rustrx runs, in front or not.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-presence-away">
+        <source>Away</source>
+        <extracomment>presence: Matrix &quot;unavailable&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-presence-offline">
+        <source>Offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-status-message">
+        <source>Status message</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-location">
+        <source>Location</source>
+        <extracomment>the attachment choice: send where you are now</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-send-location">
+        <source>Send your location</source>
+        <extracomment>page title: sending where you are now into the chat</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-location-accuracy">
+        <source>Accurate to %1 m</source>
+        <extracomment>%1 metres: how close the position is</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-location-off">
+        <source>Positioning is off. Switch it on in the phone&apos;s Settings, Location.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-location-finding">
+        <source>Finding your location</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-select-messages">
+        <source>Select</source>
+        <extracomment>a message&apos;s menu: choose several messages to forward, delete or copy together</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-forward-count" numerus="yes">
+        <source>%n messages</source>
+        <extracomment>the room picker&apos;s line under &quot;Forward to&quot;: %n messages chosen</extracomment>
+        <translation>
+            <numerusform>%n message</numerusform>
+            <numerusform>%n messages</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-re-removing-several" numerus="yes">
+        <source>Removing %n messages</source>
+        <extracomment>%n of one&apos;s own messages being removed (a remorse timer)</extracomment>
+        <translation>
+            <numerusform>Removing %n message</numerusform>
+            <numerusform>Removing %n messages</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-no-messages-copied" numerus="yes">
+        <source>%n messages copied</source>
+        <extracomment>%n messages copied as text</extracomment>
+        <translation>
+            <numerusform>%n message copied</numerusform>
+            <numerusform>%n messages copied</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-he-selected" numerus="yes">
+        <source>%n selected</source>
+        <extracomment>the select page&apos;s title: %n messages chosen</extracomment>
+        <translation>
+            <numerusform>%n selected</numerusform>
+            <numerusform>%n selected</numerusform>
+        </translation>
+    </message>
 </context>
 </TS>

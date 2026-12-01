@@ -1,9 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Device verification (emoji).
-//! (part of `impl Core`, split out of core.rs; the items it uses live there)
+//! Device verification: emoji, or a QR code one device shows and the
+//! other scans. (part of `impl Core`, split out of core.rs; the items it
+//! uses live there)
 
 use super::*;
+use matrix_sdk::encryption::verification::QrVerificationData;
+use matrix_sdk::ruma::events::key::verification::VerificationMethod;
 use matrix_sdk::ruma::serde::Raw;
+
+/// What Rustrx offers in every request and answer: emoji, showing a code,
+/// scanning one (it has the camera), and the step that follows a scan.
+/// The SDK's own default leaves scanning out.
+fn our_methods() -> Vec<VerificationMethod> {
+    vec![VerificationMethod::SasV1, VerificationMethod::QrCodeShowV1, VerificationMethod::QrCodeScanV1,
+         VerificationMethod::ReciprocateV1]
+}
+
+/// The QR ways open with the other side's methods: (we show, they scan),
+/// (they show, we scan). Each needs the reciprocate step on their side.
+fn qr_ways(theirs: &[VerificationMethod]) -> (bool, bool) {
+    let reciprocate = theirs.contains(&VerificationMethod::ReciprocateV1);
+    (reciprocate && theirs.contains(&VerificationMethod::QrCodeScanV1),
+     reciprocate && theirs.contains(&VerificationMethod::QrCodeShowV1))
+}
+
+/// A scanned code (base64 of its bytes, as the UI sends it) as a
+/// verification code; anything else (a login code, a link) is refused.
+fn verification_code(data: &str) -> Result<QrVerificationData> {
+    let bytes = matrix_sdk_base::crypto::vodozemac::base64_decode(data.trim().trim_end_matches('='))
+        .map_err(|e| anyhow!("not base64: {e}"))?;
+    QrVerificationData::from_bytes(bytes).map_err(|e| anyhow!("not a verification code: {e}"))
+}
+
+/// A QR verification's state for the log.
+fn qr_state_name(state: &QrVerificationState) -> &'static str {
+    match state {
+        QrVerificationState::Started => "started",
+        QrVerificationState::Scanned => "scanned",
+        QrVerificationState::Confirmed => "confirmed",
+        QrVerificationState::Reciprocated => "reciprocated",
+        QrVerificationState::Done { .. } => "done",
+        QrVerificationState::Cancelled(_) => "cancelled",
+    }
+}
 
 /// An emoji comparison's state for the log, without its contents.
 fn sas_state_name(state: &SasState) -> &'static str {
@@ -128,15 +167,19 @@ impl Core {
                     ));
                     false
                 }
-                VerificationRequestState::Ready { other_device_data, .. } => {
+                VerificationRequestState::Ready { other_device_data, their_methods, .. } => {
+                    let (qr_show, qr_scan) = qr_ways(their_methods);
                     self.emit(Self::request_json(
                         &req,
                         "ready",
                         json!({"other_device": other_device_data.device_id().as_str(),
-                               "other_device_name": other_device_data.display_name()}),
+                               "other_device_name": other_device_data.display_name(),
+                               "qr_show": qr_show, "qr_scan": qr_scan}),
                     ));
                     // The requester drives the SAS flow; the other side waits.
-                    if req.we_started() {
+                    // Where a QR code works either way, the page offers it
+                    // beside the emoji and the user picks
+                    if req.we_started() && !qr_show && !qr_scan {
                         if let Err(e) = req.start_sas().await {
                             self.error("verification_start_sas", &anyhow!("{e}"));
                         }
@@ -147,8 +190,22 @@ impl Core {
                     if let Some(sas) = verification.clone().sas() {
                         self.emit(Self::request_json(&req, "sas", json!({})));
                         let mut st = self.state.lock().await;
+                        // the emoji after a code was shown: that code's
+                        // watch would only speak over the comparison
+                        if let Some((_, old)) = st.qr.remove(&flow) {
+                            old.abort();
+                        }
                         st.sas.insert(flow.clone(), sas.clone());
                         st.login_tasks.push(self.rt.spawn(self.watch_sas(flow.clone(), sas)));
+                    } else if let Some(qr) = verification.clone().qr() {
+                        // a code shown here, or one scanned: a newer one
+                        // (both sides showed, then one scanned) replaces it
+                        self.emit(Self::request_json(&req, "qr", json!({})));
+                        let mut st = self.state.lock().await;
+                        let task = self.rt.spawn(self.watch_qr(flow.clone(), qr.clone()));
+                        if let Some((_, old)) = st.qr.insert(flow.clone(), (qr, task)) {
+                            old.abort();
+                        }
                     } else {
                         self.emit(Self::request_json(&req, "unsupported", json!({})));
                     }
@@ -175,6 +232,51 @@ impl Core {
         let mut st = self.state.lock().await;
         st.requests.remove(&flow);
         st.sas.remove(&flow);
+        if let Some((_, task)) = st.qr.remove(&flow) {
+            task.abort();
+        }
+    }
+
+    /// A QR verification's steps ("qr_verification"): "shown" with the code
+    /// to draw (width, modules), "scanned" when the other device read it
+    /// (the user confirms it says so), "reciprocated" when we read theirs
+    /// and wait for them, then "done" or "cancelled".
+    pub(crate) async fn watch_qr(&'static self, flow: String, qr: QrVerification) {
+        let mut changes = qr.changes();
+        let mut current = Some(qr.state());
+        while let Some(state) = current.take() {
+            tracing::info!(%flow, we_started = qr.we_started(), state = qr_state_name(&state), "qr verification");
+            let mut ev = json!({"ev": "qr_verification", "flow_id": flow, "state": qr_state_name(&state)});
+            let end = match &state {
+                QrVerificationState::Started => {
+                    match qr.to_qr_code() {
+                        Ok(code) => {
+                            if let (Value::Object(o), Value::Object(m)) = (&mut ev, super::qrlink::code_modules(&code)) {
+                                o.extend(m);
+                            }
+                            ev["state"] = json!("shown");
+                        }
+                        Err(e) => {
+                            self.error("verification_show_qr", &anyhow!("{e}"));
+                            current = changes.next().await;
+                            continue;
+                        }
+                    }
+                    false
+                }
+                QrVerificationState::Cancelled(info) => {
+                    ev["reason"] = json!(info.reason());
+                    true
+                }
+                QrVerificationState::Done { .. } => true,
+                _ => false,
+            };
+            self.emit(ev);
+            if end {
+                break;
+            }
+            current = changes.next().await;
+        }
     }
 
     pub(crate) async fn watch_sas(&'static self, flow: String, sas: SasVerification) {
@@ -242,7 +344,7 @@ impl Core {
             .get_user_identity(&own)
             .await?
             .context("own identity not known yet; wait for the first sync")?;
-        let req = identity.request_verification().await?;
+        let req = identity.request_verification_with_methods(our_methods()).await?;
         self.spawn_login_task(self.watch_request(req)).await;
         Ok(())
     }
@@ -257,13 +359,13 @@ impl Core {
             .get_user_identity(&user)
             .await?
             .context("they have not set up verification (no cross-signing keys)")?;
-        let req = identity.request_verification().await?;
+        let req = identity.request_verification_with_methods(our_methods()).await?;
         self.spawn_login_task(self.watch_request(req)).await;
         Ok(())
     }
 
     pub(crate) async fn verification_accept(&self, flow: &str) -> Result<()> {
-        self.request(flow).await?.accept().await?;
+        self.request(flow).await?.accept_with_methods(our_methods()).await?;
         Ok(())
     }
 
@@ -282,6 +384,32 @@ impl Core {
         Ok(())
     }
 
+    /// This device's code for the other one to scan: "qr_verification"
+    /// "shown" follows (watch_qr).
+    pub(crate) async fn verification_show_qr(&self, flow: &str) -> Result<()> {
+        self.request(flow).await?.generate_qr_code().await?.context("no code can be made for this verification")?;
+        Ok(())
+    }
+
+    /// The other device's code as the camera read it; the reciprocation
+    /// goes out at once and "qr_verification" "reciprocated" follows. A code
+    /// that is not this verification's is an error, and the camera looks on.
+    pub(crate) async fn verification_scan_qr(&self, flow: &str, data: &str) -> Result<()> {
+        let code = verification_code(data)?;
+        if code.flow_id() != flow {
+            bail!("this code belongs to another verification");
+        }
+        self.request(flow).await?.scan_qr_code(code).await?.context("this verification cannot take a code now")?;
+        Ok(())
+    }
+
+    /// The other device read this device's code and says so: trusted.
+    pub(crate) async fn verification_qr_confirm(&self, flow: &str) -> Result<()> {
+        let qr = self.state.lock().await.qr.get(flow).map(|(qr, _)| qr.clone()).context("no QR verification in progress")?;
+        qr.confirm().await?;
+        Ok(())
+    }
+
     pub(crate) async fn verification_cancel(&self, flow: &str) -> Result<()> {
         self.request(flow).await?.cancel().await?;
         Ok(())
@@ -291,6 +419,53 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A verification code (the SDK's own example) drawn as Rustrx draws
+    /// it, read back by the scanner's decoder, and sent on padded as Qt's
+    /// toBase64 pads it: the same code comes out, with its flow.
+    /// Planted-bug: drop the trim of '=' in verification_code (a padded
+    /// scan is refused), or the QrCodeScanV1 check in qr_ways.
+    #[test]
+    fn a_verification_code_reads_back() {
+        // one byte more than the SDK's example: 103 bytes, so base64 pads
+        let bytes: &[u8] = b"MATRIX\x02\x00\x00\x0f$test:localhost\
+kS /\x92i\x1e6\xcd'g\xf9#\x11\xd8\x8a\xa2\xf61\x05\x1b6\xef\xfc\xa4%\x80\x1a\x0c\xd2\xe8\x04\
+\xbdR|\xf8n\x07\xa4\x1f\xb4\xcc3\x0eBT\xe7[~\xfd\x87\xd06B\xdfoVv%\x9b\x86\xae\xbcM\
+SHARED_SECRET!";
+        let data = QrVerificationData::from_bytes(bytes).unwrap();
+        let code = qrcode::QrCode::new(data.to_bytes().unwrap()).unwrap();
+        let drawn = super::super::qrlink::code_modules(&code);
+        let n = drawn["width"].as_u64().unwrap() as usize;
+        let modules = drawn["modules"].as_str().unwrap().as_bytes();
+        let (cell, quiet) = (4, 16);
+        let side = n * cell + 2 * quiet;
+        let mut pixels = vec![255u8; side * side];
+        for y in quiet..side - quiet {
+            for x in quiet..side - quiet {
+                if modules[(y - quiet) / cell * n + (x - quiet) / cell] == b'1' {
+                    pixels[y * side + x] = 0;
+                }
+            }
+        }
+        let read = crate::decode_qr(&pixels, side, side, side).expect("the drawn code reads");
+        let mut b64 = matrix_sdk_base::crypto::vodozemac::base64_encode(&read);
+        while b64.len() % 4 != 0 {
+            b64.push('=');
+        }
+        assert!(b64.ends_with('='), "the test must send a padded code");
+        let back = verification_code(&b64).unwrap();
+        assert_eq!(back, data);
+        assert_eq!(back.flow_id(), "$test:localhost");
+        // a login code or a link is no verification code
+        assert!(verification_code("aHR0cHM6Ly9leGFtcGxlLm9yZw==").is_err());
+
+        use VerificationMethod::*;
+        assert_eq!(qr_ways(&[SasV1, QrCodeShowV1, QrCodeScanV1, ReciprocateV1]), (true, true));
+        assert_eq!(qr_ways(&[SasV1, QrCodeShowV1, ReciprocateV1]), (false, true));
+        assert_eq!(qr_ways(&[SasV1, QrCodeScanV1, ReciprocateV1]), (true, false));
+        assert_eq!(qr_ways(&[SasV1, QrCodeShowV1, QrCodeScanV1]), (false, false));
+        assert!(our_methods().contains(&QrCodeScanV1));
+    }
 
     fn raw(v: Value) -> Raw<OriginalSyncRoomMessageEvent> {
         Raw::new(&v).unwrap().cast_unchecked()

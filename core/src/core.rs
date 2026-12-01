@@ -16,7 +16,7 @@ use matrix_sdk::attachment::{AttachmentInfo, BaseAudioInfo, BaseImageInfo, BaseV
 use matrix_sdk::config::SyncSettings;
 use matrix_sdk::encryption::recovery::RecoveryState;
 use matrix_sdk::encryption::verification::{
-    SasState, SasVerification, VerificationRequest, VerificationRequestState,
+    QrVerification, QrVerificationState, SasState, SasVerification, VerificationRequest, VerificationRequestState,
 };
 use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings, VerificationState};
 use matrix_sdk::media::{MediaEventContent, MediaFormat, MediaRequestParameters, MediaThumbnailSettings};
@@ -92,6 +92,8 @@ struct State {
     open: Option<OpenRoom>,
     requests: HashMap<String, VerificationRequest>,
     sas: HashMap<String, SasVerification>,
+    /// a QR verification per flow, with the task that follows it
+    qr: HashMap<String, (QrVerification, JoinHandle<()>)>,
     /// tasks that live as long as one login; aborted on logout
     login_tasks: Vec<JoinHandle<()>>,
     /// the call shown in the WebView, if any
@@ -153,6 +155,7 @@ impl State {
         }
         self.requests.clear();
         self.sas.clear();
+        tasks.extend(self.qr.drain().map(|(_, (_, task))| task));
         if let Some(thread) = self.thread.take() {
             tasks.push(thread.task_handle());
         }
@@ -237,6 +240,9 @@ pub(crate) struct Core {
     cache_pins: std::sync::Mutex<Vec<Box<dyn std::any::Any + Send>>>,
     /// link previews of this login (link_preview.rs)
     previews: std::sync::Mutex<link_preview::Previews>,
+    /// per room whose page is open: who is in an identity violation there
+    /// (trust.rs), for the person's page
+    identity_warnings: std::sync::Mutex<HashMap<OwnedRoomId, std::collections::BTreeMap<OwnedUserId, &'static str>>>,
 }
 
 mod account;
@@ -247,10 +253,12 @@ mod commands;
 mod gallery;
 mod knock;
 mod link_preview;
+mod location;
 mod media_cache;
 mod moderation;
 mod packs;
 mod polls;
+mod presence;
 mod push;
 mod qrlink;
 mod rooms;
@@ -261,6 +269,7 @@ mod state_reactions;
 mod sync;
 mod threads;
 mod timeline;
+mod trust;
 mod verification;
 
 pub(crate) use spaces::join_rule_name;
@@ -278,7 +287,8 @@ impl Core {
                ring_rooms: Mutex::new(call::RingRooms::default()), auto_delete: auto_delete::AutoDelete::default(), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
-               previews: std::sync::Mutex::new(link_preview::Previews::default()) }
+               previews: std::sync::Mutex::new(link_preview::Previews::default()),
+               identity_warnings: std::sync::Mutex::new(HashMap::new()) }
     }
 
     #[cfg(test)]

@@ -473,10 +473,14 @@ impl Core {
                 self.emit(json!({"ev": "typing", "room_id": room_id.as_str(), "names": who}));
             }
         };
+        // who of the members changed identity (trust.rs): a warning above
+        // the composer; never ends on its own, so the timeline goes on
+        let identities = self.watch_identities(room.clone());
         tokio::select! {
             _ = items => {}
             _ = typing => {}
             _ = settings => {}
+            _ = identities => {}
         }
     }
 
@@ -1243,17 +1247,6 @@ impl Core {
             }
         }
         newest
-    }
-
-    /// Online or offline for others; also the state every later sync
-    /// request carries (the SDK's default was online, around the clock
-    /// with the stand-in syncing every five minutes)
-    pub(crate) async fn set_presence(&self, online: bool) -> Result<()> {
-        use matrix_sdk::ruma::presence::PresenceState;
-        let client = self.client().await?;
-        let state = if online { PresenceState::Online } else { PresenceState::Offline };
-        client.set_presence(state, None, true).await?;
-        Ok(())
     }
 
     pub(crate) async fn typing(&self, room_id: &str, typing: bool) -> Result<()> {

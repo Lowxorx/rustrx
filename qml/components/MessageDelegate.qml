@@ -21,6 +21,7 @@ import Sailfish.Silica 1.0
 import "../linkpreview.js" as LinkPreview
 import "../markup.js" as Markup
 import "../menu-order.js" as MenuOrder
+import "../selection.js" as Selection
 
 // One timeline row: a date divider, a read marker, or an event. An event is
 // a bubble, own messages at the right in the highlight colour, others at the
@@ -30,8 +31,18 @@ ListItem {
     id: msg
     width: ListView.view.width
     contentHeight: loader.height + Theme.paddingSmall
-    menu: isEvent ? contextMenu : null
+    menu: isEvent && !selecting ? contextMenu : null
     enabled: isEvent
+
+    // several messages being chosen (SelectPage): a tap anywhere on the
+    // row chooses it or lets it go, nothing in it opens
+    property bool selecting
+    property bool selected
+    signal toggleSelected()
+    // read where asked (the menu, the choice), not by every row
+    function selectable() {
+        return Selection.selectable({ kind: model.kind, event_id: model.event_id, send_state: model.send_state, type: msgType })
+    }
 
     property string roomId
     signal reply(string eventId, string text)
@@ -145,6 +156,8 @@ ListItem {
                 copy: body.length > 0 ? 1 : 0,
                 save: (isMedia || isFile) && !failed ? 1 : 0,
                 select: sent && !inThread ? 1 : 0,
+                // several at once (SelectPage, the room's timeline)
+                selectmany: !inThread && selectable() ? 1 : 0,
                 link: link ? 1 : 0,
                 forward: link ? 1 : 0,
                 emoji: emotes.length,
@@ -493,6 +506,31 @@ ListItem {
 
     // the size of Twemoji in the small lines is set by the page (RoomPage,
     // ThreadPage) on its model
+
+    // the choice (SelectPage only): over the whole row, above everything in
+    // it, and Silica's check in a circle (as in the room list's filter
+    // menu), lit while chosen, in the room every bubble leaves beside it
+    Loader {
+        anchors.fill: parent
+        z: 10
+        active: msg.selecting
+        sourceComponent: Item {
+            readonly property bool can: msg.selectable()
+            MouseArea {
+                anchors.fill: parent
+                onClicked: if (parent.can) msg.toggleSelected()
+            }
+            Image {
+                visible: parent.can
+                x: own ? Theme.horizontalPageMargin : parent.width - Theme.horizontalPageMargin - width
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-acknowledge?" + (msg.selected ? Theme.highlightColor : Theme.secondaryColor)
+                sourceSize.width: Theme.iconSizeSmall
+                sourceSize.height: Theme.iconSizeSmall
+                opacity: msg.selected ? 1.0 : Theme.opacityLow
+            }
+        }
+    }
 
     Loader {
         id: loader

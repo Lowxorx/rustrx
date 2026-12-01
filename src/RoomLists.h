@@ -73,6 +73,10 @@ public:
     void setLowLast(bool on);
     bool hideMuted() const;
     void setHideMuted(bool on);
+    bool unreadOnly() const;
+    void setUnreadOnly(bool on);
+    bool mentionsOnly() const;
+    void setMentionsOnly(bool on);
     QString roomFilter() const { return m_roomFilter; }
     void setRoomFilter(const QString &text);
     // the filter by space: a joined space's row key (its id, its uid in
@@ -163,7 +167,7 @@ private:
         quint32 seen = 0;       // the last update that had it
         bool invited = false, fav = false, low = false, dm = false, space = false, muted = false;
         bool shown = false;     // matches the filter
-        int badge = 0, notifications = 0;
+        int badge = 0, notifications = 0, highlights = 0;
         QString name;
         uint tabs = 0;          // the tabs that hold it (1 << Tab)
     };
@@ -177,6 +181,7 @@ private:
     };
     struct TabOrder {
         bool favsFirst = false, lowAtEnd = true, byUnread = false, byName = false, hideMuted = false;
+        bool unreadOnly = false, mentionsOnly = false;
     };
     // a tab's rows as its model has them: each one's key and sort key
     struct TabRows {

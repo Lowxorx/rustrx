@@ -109,6 +109,9 @@ impl Core {
             SendSticker { room_id, mxc, body, info, thread_root } => {
                 self.send_sticker(&room_id, &mxc, &body, info, given(&thread_root)).await
             }
+            SendLocation { room_id, latitude, longitude, accuracy, body, thread_root } => {
+                self.send_location(&room_id, latitude, longitude, accuracy, &body, given(&thread_root)).await
+            }
             OpenThread { room_id, thread_root } => self.open_thread(&room_id, &thread_root).await,
             SaveDraft { room_id, text, thread_root } => self.save_draft(&room_id, &text, thread_root.as_deref()).await,
             RetrySend { room_id, txn_id } => self.retry_send(&room_id, &txn_id).await,
@@ -166,7 +169,10 @@ impl Core {
                 result
             }
             Typing { room_id, typing } => self.typing(&room_id, typing.unwrap_or(false)).await,
-            SetPresence { online } => self.set_presence(online).await,
+            SetPresence { presence, status_msg, immediate } => {
+                self.set_presence(&presence, status_msg.as_deref(), immediate.unwrap_or(true)).await
+            }
+            GetPresence { user_id } => self.get_presence(&user_id).await,
             GetMedia { room_id, event_id, thumb, dest_dir } => {
                 self.get_media(&room_id, &event_id, thumb.unwrap_or(false), dest_dir).await
             }
@@ -246,6 +252,12 @@ impl Core {
             VerificationConfirm { flow_id } => self.verification_confirm(&flow_id).await,
             VerificationMismatch { flow_id } => self.verification_mismatch(&flow_id).await,
             VerificationCancel { flow_id } => self.verification_cancel(&flow_id).await,
+            VerificationShowQr { flow_id } => self.verification_show_qr(&flow_id).await,
+            VerificationScanQr { flow_id, data } => self.verification_scan_qr(&flow_id, &data).await,
+            VerificationQrConfirm { flow_id } => self.verification_qr_confirm(&flow_id).await,
+            IdentityPin { user_id, room_id } => self.identity_pin(&user_id, given(&room_id)).await,
+            IdentityWithdraw { user_id, room_id } => self.identity_withdraw(&user_id, given(&room_id)).await,
+            RoomTrust { room_id } => self.room_trust(&room_id).await,
             RecoveryRecover { recovery_key } => self.recovery_recover(&recovery_key).await,
             RecoveryEnable => self.recovery_enable().await,
             RecoveryReset => self.recovery_reset().await,

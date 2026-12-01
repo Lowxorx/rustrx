@@ -62,7 +62,11 @@ SilicaFlickable {
     Component.onCompleted: {
         rustrx.command({ cmd: "devices" })
         rustrx.command({ cmd: "account_options" })
+        rustrx.command({ cmd: "get_presence", user_id: rustrx.userId })
     }
+    // one's own status message as the server has it ("presence")
+    readonly property string ownStatus: rustrx.presence.version >= 0 ? rustrx.presence.of(rustrx.userId).status_msg || "" : ""
+    onOwnStatusChanged: if (!statusField.activeFocus) statusField.text = ownStatus
     Connections {
         target: rustrx
         onShownAccountChanged: {
@@ -70,6 +74,7 @@ SilicaFlickable {
             tab.accountOptions = ({})
             rustrx.command({ cmd: "devices" })
             rustrx.command({ cmd: "account_options" })
+            rustrx.command({ cmd: "get_presence", user_id: rustrx.userId })
         }
         onAccountOptions: tab.accountOptions = options
         //: notice after the password was changed
@@ -296,6 +301,55 @@ SilicaFlickable {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAnywhere
             text: rustrx.userId + "\n" + rustrx.homeserver
+        }
+
+        // what others see (every account, as Privacy's "Show me as online"),
+        // and this account's status message
+        ChoiceBox {
+            id: presenceBox
+            //: Settings > Account: what others see of you (Matrix presence)
+            //% "Status"
+            label: qsTrId("rustrx-la-presence")
+            value: app.presenceMode
+            readonly property bool onlineOff: !app.showOnline && (value === "auto" || value === "online")
+            choices: [{
+                //: presence: chosen by Rustrx
+                //% "Automatic"
+                value: "auto", text: qsTrId("rustrx-me-presence-auto"),
+                hint: onlineOff
+                      //% "Show me as online is off in Privacy: others see you as offline."
+                      ? qsTrId("rustrx-la-presence-online-off")
+                      //% "Online while Rustrx is open in front, away while it is in the background."
+                      : qsTrId("rustrx-la-presence-auto-hint")
+            }, {
+                //% "Online"
+                value: "online", text: qsTrId("rustrx-me-presence-online"),
+                hint: onlineOff ? qsTrId("rustrx-la-presence-online-off")
+                      //% "Online while Rustrx runs, in front or not."
+                      : qsTrId("rustrx-la-presence-online-hint")
+            }, {
+                //: presence: Matrix "unavailable"
+                //% "Away"
+                value: "unavailable", text: qsTrId("rustrx-me-presence-away")
+            }, {
+                //% "Offline"
+                value: "offline", text: qsTrId("rustrx-me-presence-offline")
+            }]
+            onChosen: app.presenceMode = value
+        }
+        TextField {
+            id: statusField
+            width: parent.width
+            //% "Status message"
+            label: qsTrId("rustrx-la-status-message")
+            placeholderText: label
+            EnterKey.enabled: text.trim() !== tab.ownStatus
+            EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+            // "" takes it away
+            EnterKey.onClicked: {
+                rustrx.command({ cmd: "set_presence", presence: service.presenceNow(), status_msg: text.trim() })
+                focus = false
+            }
         }
 
         // the server notifies of nothing for this account: its rule was

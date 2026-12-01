@@ -154,6 +154,7 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<TimelineModel>("Rustrx", 1, 0, "TimelineModel", "owned by rustrx");
     qmlRegisterUncreatableType<UnifiedPush>("Rustrx", 1, 0, "UnifiedPush", "owned by rustrx");
     qmlRegisterUncreatableType<Voip>("Rustrx", 1, 0, "Voip", "owned by rustrx");
+    qmlRegisterUncreatableType<Presence>("Rustrx", 1, 0, "Presence", "owned by rustrx");
     // the settings other apps must not reach (components/Settings.qml)
     qmlRegisterType<PrivateSettings>("Rustrx", 1, 0, "PrivateSettings");
     qmlRegisterType<ComposerKeys>("Rustrx", 1, 0, "ComposerKeys");

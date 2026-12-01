@@ -280,6 +280,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // notification)
     m_callState = new CallState(this);
     m_otherPlayers = new OtherPlayers(QDBusConnection::sessionBus(), this);
+    m_presence = new Presence(this);
     // the CPU stays up from ringing or calling to the end, the window-less ring too
     m_voip->setKeepAlive(m_callState);
     connect(m_voip, &Voip::changed, m_callState, [this]() {
@@ -879,6 +880,10 @@ bool Rustrx::lowLast() const { return shownLists()->lowLast(); }
 void Rustrx::setLowLast(bool on) { shownLists()->setLowLast(on); }
 bool Rustrx::hideMuted() const { return shownLists()->hideMuted(); }
 void Rustrx::setHideMuted(bool on) { shownLists()->setHideMuted(on); }
+bool Rustrx::unreadOnly() const { return shownLists()->unreadOnly(); }
+void Rustrx::setUnreadOnly(bool on) { shownLists()->setUnreadOnly(on); }
+bool Rustrx::mentionsOnly() const { return shownLists()->mentionsOnly(); }
+void Rustrx::setMentionsOnly(bool on) { shownLists()->setMentionsOnly(on); }
 QString Rustrx::roomFilter() const { return shownLists()->roomFilter(); }
 void Rustrx::setRoomFilter(const QString &text) { shownLists()->setRoomFilter(text); }
 QString Rustrx::spaceFilter() const { return shownLists()->spaceFilter(); }
@@ -1220,7 +1225,7 @@ void Rustrx::setClassicSync(bool classic)
     command({{"cmd", "set_classic_sync"}, {"classic", classic}});
 }
 
-bool Rustrx::readQr(QObject *grab)
+bool Rustrx::readQr(QObject *grab, const QString &verificationFlow)
 {
     auto *result = qobject_cast<QQuickItemGrabResult *>(grab);
     if (!result)
@@ -1235,6 +1240,11 @@ bool Rustrx::readQr(QObject *grab)
     if (len <= 0)
         return false;
     data.truncate(len);
+    if (!verificationFlow.isEmpty()) {
+        command({{"cmd", "verification_scan_qr"}, {"flow_id", verificationFlow},
+                 {"data", QString::fromLatin1(data.toBase64())}});
+        return true;
+    }
     // logged out, the code is a login (login_scanned)
     if (!m_cur->loggedIn)
         keyBeforeLogin();
@@ -1623,6 +1633,11 @@ void Rustrx::handleEvent(const QVariantMap &ev)
             && ev.value("proto").toInt() != Keys::kProto)
         qWarning() << "core speaks protocol" << ev.value("proto").toInt() << "the UI expects" << Keys::kProto;
     handleAccountEvent(a, type, ev);
+    // every account's: a person is the same in each
+    if (type == QLatin1String("presence")) {
+        m_presence->take(ev);
+        return;
+    }
     // the rest answers what the shown account's pages asked for
     if (a != m_cur)
         return;
@@ -1733,6 +1748,12 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit verification(ev);
     } else if (type == QLatin1String("sas")) {
         emit sas(ev);
+    } else if (type == QLatin1String("qr_verification")) {
+        emit qrVerification(ev);
+    } else if (type == QLatin1String("identity_warnings")) {
+        emit identityWarnings(ev.value("room_id").toString(), ev.value("warnings").toList());
+    } else if (type == QLatin1String("room_trust")) {
+        emit roomTrust(ev.value("room_id").toString(), ev.value("state").toString(), ev.value("unsigned_members").toInt());
     } else if (type == QLatin1String("recovery_key")) {
         emit recoveryKey(ev.value("recovery_key").toString());
     } else if (type == QLatin1String("recovery_done")) {

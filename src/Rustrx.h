@@ -20,6 +20,7 @@
 #include "Handover.h"
 #include "NotifyGate.h"
 #include "PixelGate.h"
+#include "Presence.h"
 #include "RoomLists.h"
 
 #include <QDBusContext>
@@ -196,6 +197,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(UnifiedPush *push READ push NOTIFY shownAccountChanged)
     // classic 1:1 calls (m.call.*, WebRTC through GStreamer)
     Q_PROPERTY(Voip *voip READ voip CONSTANT)
+    // others' presence and status messages (Presence.h)
+    Q_PROPERTY(Presence *presence READ presence CONSTANT)
     // the open thread's messages (root and replies), beside the room's
     Q_PROPERTY(TimelineModel *thread READ thread CONSTANT)
     // the room's media and files (openMedia): its pictures and videos, its
@@ -226,6 +229,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool favsOnTop READ favsOnTop WRITE setFavsOnTop NOTIFY settingsChanged)
     Q_PROPERTY(bool lowLast READ lowLast WRITE setLowLast NOTIFY settingsChanged)
     Q_PROPERTY(bool hideMuted READ hideMuted WRITE setHideMuted NOTIFY settingsChanged)
+    Q_PROPERTY(bool unreadOnly READ unreadOnly WRITE setUnreadOnly NOTIFY settingsChanged)
+    Q_PROPERTY(bool mentionsOnly READ mentionsOnly WRITE setMentionsOnly NOTIFY settingsChanged)
     // the debug log in the data folder (on until 1.0; Settings)
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY settingsChanged)
     // calls through the server's relay only (Settings > Privacy)
@@ -241,6 +246,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool background READ background WRITE setBackground NOTIFY settingsChanged)
     // this process is the stand-in: no window, ever
     Q_PROPERTY(bool standIn READ standIn CONSTANT)
+    // the stand-in or a process a push woke: no window
+    Q_PROPERTY(bool windowless READ windowless CONSTANT)
     // this app's D-Bus name, object and interface (Keys.h), for the
     // notification actions that call back into it
     Q_PROPERTY(QString busName READ busName CONSTANT)
@@ -374,6 +381,10 @@ public:
     void setLowLast(bool on);
     bool hideMuted() const;
     void setHideMuted(bool on);
+    bool unreadOnly() const;
+    void setUnreadOnly(bool on);
+    bool mentionsOnly() const;
+    void setMentionsOnly(bool on);
     bool debugLog() const;
     void setDebugLog(bool on);
     bool callsRelayOnly() const;
@@ -390,6 +401,7 @@ public:
     bool background() const;
     void setBackground(bool on);
     bool standIn() const { return m_handover.standIn(); }
+    bool windowless() const { return m_handover.standIn() || m_handover.pushWake(); }
     static QString busName();
     static QString objectPath();
     static QString interfaceName();
@@ -403,6 +415,7 @@ public:
     // push on or off, for every account (Settings, "when Rustrx is closed")
     Q_INVOKABLE void setPushEnabled(bool on);
     Voip *voip() const { return m_voip; }
+    Presence *presence() const { return m_presence; }
     // the file the stand-in's unit looks for (in the sandbox's own config folder)
     static QString backgroundFlagPath() { return Handover::backgroundFlagPath(); }
     // asks for a user unit through its path unit (Handover::request)
@@ -432,8 +445,10 @@ public:
     // with a QR code a logged-in device scans (qrLogin carries the progress)
     Q_INVOKABLE void loginQr(const QString &user, const QString &homeserver);
     // a picture of the camera page (grabToImage's result): a QR code in it
-    // goes to the shown account (qr_scanned) and true comes back
-    Q_INVOKABLE bool readQr(QObject *grab);
+    // goes to the shown account (qr_scanned) and true comes back; with a
+    // verification's flow id it is that verification's code instead
+    // (verification_scan_qr)
+    Q_INVOKABLE bool readQr(QObject *grab, const QString &verificationFlow = QString());
     Q_INVOKABLE void probeServer(const QString &user, const QString &homeserver);
     // hideChanges: joins, leaves and room changes stay out of its timeline
     // (Settings > App > Behaviour; the core's hidden_change)
@@ -598,6 +613,14 @@ signals:
     void errorOccurred(const QString &cmd, const QString &message);
     void verification(const QVariantMap &data);
     void sas(const QVariantMap &data);
+    // a QR verification's step: shown (width, modules), scanned,
+    // confirmed, reciprocated, done, cancelled (qr_verification)
+    void qrVerification(const QVariantMap &data);
+    // the people in the open room whose identity changed: {user_id, name,
+    // state pin_violation or verification_violation} (identity_warnings)
+    void identityWarnings(const QString &roomId, const QVariantList &warnings);
+    // how the room's members' devices stand: state unsigned, verified or ""
+    void roomTrust(const QString &roomId, const QString &trust, int unsignedMembers);
     void recoveryKey(const QString &key);
     void recoveryDone();
     void members(const QString &roomId, const QVariantList &members);
@@ -859,6 +882,7 @@ private:
     CallRoute *m_callRoute;
     CallState *m_callState;
     OtherPlayers *m_otherPlayers;
+    Presence *m_presence;
     // sending files and pictures, avatars, media downloads, emote pictures
     Media *m_media;
     TimelineModel *m_timeline;

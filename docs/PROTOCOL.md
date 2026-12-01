@@ -59,6 +59,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `send_text` | `room_id`, `body`, `reply_to?`, `markdown?` (true), `emotes?` (shortcode → mxc: custom emoji in the HTML), `thread_root?`, `emote?` (an m.emote, as /me sends), `mentions?` (`{user_id, name}`: the names become pills, m.mentions; "@room" in the body mentions the room), `rooms?` (`{room_id, name}`, rooms of this account picked with #: the first place each name is written outside a link becomes a link to the room's matrix.to permalink, its alias else its id with via; no m.mentions; a room not found stays text) | `timeline` |
 | `notification_reply` | `room_id`, `body` (typed into a notification) | `reply_sent` once the server took it; `reply_failed` when it refused it, gave no answer within 20 seconds or anything failed before (never `error`): the message is taken back out of the queue and its text added to the room's draft (`draft`) |
 | `send_sticker` | `room_id`, `mxc`, `body`, `info?`, `thread_root?` | `timeline` |
+| `send_location` | `room_id`, `latitude`, `longitude` (degrees), `accuracy?` (metres), `body` (the text for clients without maps; the geo: URI when empty), `thread_root?` | `timeline` (an m.location of the sender's own place, m.self) |
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
 | `close_thread` | | |
 | `retry_send` | `room_id`, `txn_id` (a message the server did not take) | `timeline` |
@@ -74,7 +75,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `mark_read` | `room_id`, `private?` (a private receipt), `marker?` (default true; false leaves the fully-read marker), `event_id?` (read up to this message, never backwards; without it the whole room); clears `marked_unread` | `rooms` |
 | `mark_unread` | `room_id` (m.marked_unread, until a receipt or `mark_read` clears it) | `rooms` (`marked_unread`) |
 | `typing` | `room_id`, `typing?` | |
-| `set_presence` | `online` (offline is set at every login, before the first sync) | |
+| `set_presence` | `presence` (`online`, `unavailable`, `offline`; offline is set at every login, before the first sync), `status_msg?` (absent keeps the server's, `""` removes it; one line, at most 200 characters), `immediate?` (true; false changes only what later sync requests carry, the status message untouched) | `presence` (one's own, when immediate) |
+| `get_presence` | `user_id` | `presence` (sliding sync brings none; the classic sync sends changes by itself) |
 | `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps) | `media` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
 | `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
@@ -135,6 +137,12 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `verify_user` | `user_id` (someone else, in a direct chat) | `verification` |
 | `verification_accept`, `verification_start_sas`, `verification_cancel` | `flow_id` | `verification`, `sas` |
 | `verification_confirm`, `verification_mismatch` | `flow_id` | `sas`, `verification_state` |
+| `verification_show_qr` | `flow_id` (a request in `ready` whose `qr_show` is true) | `qr_verification` (`shown`), or `error` when no code can be made |
+| `verification_scan_qr` | `flow_id`, `data` (base64 of the code's bytes, from the camera; a code of another flow or not a verification code is an `error`) | `qr_verification` (`reciprocated`) |
+| `verification_qr_confirm` | `flow_id` (the other device scanned this one's code and says so) | `qr_verification`, `verification` (`done`) |
+| `identity_pin` | `user_id`, `room_id?` (their changed identity accepted: the room's warning goes) | `user_info`, `identity_warnings` |
+| `identity_withdraw` | `user_id`, `room_id?` (our verification of them taken back after their identity changed) | `user_info`, `identity_warnings` |
+| `room_trust` | `room_id` | `room_trust` |
 | `recovery_recover` | `recovery_key` | `recovery_done` |
 | `recovery_enable`, `recovery_reset` | | `recovery_key` |
 | `identity_reset` | | `identity_reset_approval` and `open_url` (where the server asks for approval in the browser), then `recovery_key` |
@@ -258,8 +266,11 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `dm_ready` | `room_id`, `user_id` |
 | `room_search_results` | `term`, `server`, `rooms`: `{room_id, name, alias, topic, member_count, avatar_mxc, is_space, joined}` |
 | `search_results` | `term`, `users`: `{user_id, name}`, `rooms`: `{room_id, name, alias, topic, member_count, joined}` |
-| `verification` | `flow_id`, `state`, `other_user`, `we_started`, `self_verification`; `requested` and `ready` add `other_device`, `other_device_name`, and `requested` from another person `other_user_name` (their profile name, if it came within 5 s) |
+| `verification` | `flow_id`, `state`, `other_user`, `we_started`, `self_verification`; `requested` and `ready` add `other_device`, `other_device_name`, `ready` adds `qr_show` (they can scan this device's code) and `qr_scan` (they can show one to scan; with neither, the requester starts the emoji at once), `requested` from another person adds `requested` from another person `other_user_name` (their profile name, if it came within 5 s) |
 | `sas` | `flow_id`, `state`, `emojis?`, `decimals?`, `reason?` |
+| `qr_verification` | `flow_id`, `state` (`shown`: `width`, `modules`, this device's code; `scanned`: the other device read it, the user confirms; `confirmed`; `reciprocated`: we read theirs and wait for them; `done`; `cancelled`: `reason`) |
+| `identity_warnings` | `room_id` (the open room), `warnings`: `{user_id, name, state}` (`pin_violation`: their identity changed since it was first seen; `verification_violation`: it changed after we verified it); the full list on every change, empty when none is left; only while the room's page is open and for an encrypted room |
+| `room_trust` | `room_id`, `state` (`unsigned`: a member has a device its owner did not verify; `verified`: we verified every other member; `""` otherwise, and for unencrypted rooms or rooms over 200 members), `unsigned_members` |
 | `verification_state` | `state` (`verified`, `unverified`, `unknown`) |
 | `recovery_state` | `state` (`enabled`, `disabled`, `incomplete`, `unknown`) |
 | `recovery_key` | `recovery_key` (shown once) |
@@ -269,7 +280,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `device_deleted` | `device_id` |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
-| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default` |
+| `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |
+| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust}`, trust `verified` by us, `signed` by its owner only, `unsigned`) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default` |
 | `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
 | `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`); from the send queue, not answering a command: `send_too_large` (a send refused as too large, dropped), `send_encryption` with `room_id` (a send's key requests got no answer; once per room until a send there goes out) |

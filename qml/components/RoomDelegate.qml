@@ -203,6 +203,21 @@ ListItem {
             active: !invited && (hasUnread || model.highlights > 0)
             sourceComponent: badgeComponent
         }
+
+        // a direct chat's person online or away (rustrx.presence): a dot in
+        // the picture's bottom right, as nheko has it, in Sailfish's presence
+        // colours; offline or not known, none
+        Rectangle {
+            readonly property string presenceState: !invited && model.is_dm && model.dm_user
+                                                    && rustrx.presence.version >= 0
+                                                    ? rustrx.presence.state(model.dm_user) : ""
+            visible: presenceState.length > 0
+            width: Math.round(avatarSize / 5)
+            height: width
+            radius: width / 2
+            anchors { right: parent.right; bottom: parent.bottom }
+            color: Theme.presenceColor(presenceState === "online" ? Theme.PresenceAvailable : Theme.PresenceAway)
+        }
     }
     Component {
         id: badgeComponent

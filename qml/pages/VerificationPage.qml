@@ -19,7 +19,8 @@ import Sailfish.Silica 1.0
 import "../components"
 
 // One verification, incoming or started here: the request, then the seven
-// emoji, then done. Going back cancels it.
+// emoji, or a QR code one device shows and the other scans, then done.
+// Going back cancels it (not the camera page this one opens).
 ShortPage {
     id: page
     objectName: "verification"
@@ -35,19 +36,48 @@ ShortPage {
     property string otherName
     Component.onCompleted: otherName = info.other_user_name || ""
     property bool finished: phase === "done" || phase === "cancelled"
+    // the QR ways the other side offers, from "ready" (later events do
+    // not repeat them): it scans this device's code, it shows one to scan
+    property bool qrShow
+    property bool qrScan
+    // no code could be made here: "Show my code" goes, the emoji stay
+    property bool showFailed
+    // this device's code while it is shown (qr_verification "shown")
+    property int qrWidth
+    property string qrModules
+    // the camera page is on top: going there is not going back
+    property bool scanning
 
     onStatusChanged: {
-        if (status === PageStatus.Deactivating && !finished && flowId.length)
+        if (status === PageStatus.Active) scanning = false
+        if (status === PageStatus.Deactivating && !scanning && !finished && flowId.length)
             rustrx.command({ cmd: "verification_cancel", flow_id: flowId })
     }
+
+    // emoji or a QR code can still be chosen: ready, or this device's
+    // code shown and not scanned yet
+    readonly property bool choosing: phase === "ready" || phase === "qr_shown"
 
     function stateText() {
         switch (phase) {
         //% "Waiting for your other device to pick up the request…"
         case "waiting": return qsTrId("rustrx-la-ver-waiting")
-        case "created":
-        //% "Request sent. Accept it on the other device."
-        case "ready": return qsTrId("rustrx-la-ver-sent")
+        case "created": return qsTrId("rustrx-la-ver-sent")
+        case "ready":
+            //: verification page, when the other device can also do a QR code
+            //% "Compare emoji, or verify with a QR code."
+            if (qrShow || qrScan) return qsTrId("rustrx-la-ver-choose")
+            //% "Request sent. Accept it on the other device."
+            return qsTrId("rustrx-la-ver-sent")
+        //: verification page, above this phone's QR code
+        //% "Scan this code with the other device."
+        case "qr_shown": return qsTrId("rustrx-la-ver-qr-shown")
+        //: verification page, after the other device scanned this phone's code; answered with Yes, it worked or No
+        //% "The other device scanned this code. Does it say the scan worked?"
+        case "qr_scanned": return qsTrId("rustrx-la-ver-qr-scanned")
+        //: verification page, after this phone scanned the other device's code
+        //% "Code read. Waiting for the other device to confirm…"
+        case "qr_reciprocated": return qsTrId("rustrx-la-ver-qr-read")
         case "requested":
             // another person: named by their name and always their user ID,
             // not by a device name they chose (NET-6)
@@ -95,8 +125,19 @@ ShortPage {
         FlowStatus {
             text: page.stateText()
             done: page.phase === "done"
-            busy: page.phase === "waiting" || page.phase === "created" || page.phase === "ready"
-                  || page.phase === "sas" || page.phase === "confirmed"
+            busy: page.phase === "waiting" || page.phase === "created"
+                  || (page.phase === "ready" && !page.qrShow && !page.qrScan)
+                  || page.phase === "sas" || page.phase === "confirmed" || page.phase === "qr_reciprocated"
+        },
+        // this device's code for the other one's camera, as large as the
+        // page allows with the line above and the buttons below in view
+        QrCode {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: page.phase === "qr_shown" && page.qrWidth > 0
+            width: Math.max(Theme.itemSizeHuge, Math.min(parent.width - 2 * Theme.horizontalPageMargin,
+                                                         page.height - Theme.itemSizeLarge - 4 * Theme.itemSizeSmall))
+            modulesWide: page.qrWidth
+            modules: page.qrModules
         },
         // four to a row inside the margins; a long name wraps in its cell
         // instead of running into the next (0.8 audit)
@@ -141,10 +182,48 @@ ShortPage {
             onClicked: rustrx.command({ cmd: "verification_accept", flow_id: page.flowId })
         },
         PageButton {
-            visible: page.phase === "ready" && !page.info.we_started
+            visible: (page.phase === "ready" && (!page.info.we_started || page.qrShow || page.qrScan))
+                     || page.phase === "qr_shown"
             //% "Start emoji comparison"
             text: qsTrId("rustrx-bt-start-sas")
             onClicked: rustrx.command({ cmd: "verification_start_sas", flow_id: page.flowId })
+        },
+        // the QR ways beside the emoji, each only where the other side offers it
+        PageButton {
+            visible: page.choosing && page.qrScan
+            //: verification page: opens the camera for the other device's QR code
+            //% "Scan their code"
+            text: qsTrId("rustrx-bt-ver-scan-qr")
+            onClicked: {
+                page.scanning = true
+                pageStack.push(Qt.resolvedUrl("QrScanPage.qml"), { verifyFlow: page.flowId })
+            }
+        },
+        PageButton {
+            visible: page.phase === "ready" && page.qrShow && !page.showFailed
+            //: verification page: shows this phone's QR code for the other device to scan
+            //% "Show my code"
+            text: qsTrId("rustrx-bt-ver-show-qr")
+            onClicked: rustrx.command({ cmd: "verification_show_qr", flow_id: page.flowId })
+        },
+        // the other device read this code: confirmed only on the user's
+        // word that it says so; apart as the emoji answers are
+        Column {
+            width: parent.width
+            visible: page.phase === "qr_scanned"
+            spacing: Theme.itemSizeMedium
+            PageButton {
+                //: verification page: the other device says the scan of this phone's code worked
+                //% "Yes, it worked"
+                text: qsTrId("rustrx-bt-ver-qr-yes")
+                onClicked: rustrx.command({ cmd: "verification_qr_confirm", flow_id: page.flowId })
+            }
+            PageButton {
+                //: verification page: the other device does not say the scan worked; cancels the verification
+                //% "No"
+                text: qsTrId("rustrx-bt-ver-qr-no")
+                onClicked: rustrx.command({ cmd: "verification_cancel", flow_id: page.flowId })
+            }
         },
         // the two answers stacked, far apart: side by side a slip on
         // "They differ" could hit "They match", which trusts the other
@@ -193,11 +272,22 @@ ShortPage {
                 waiting = false
             }
             if (data.flow_id !== flowId) return
+            if (data.state === "ready") { qrShow = data.qr_show === true; qrScan = data.qr_scan === true }
             info = data
             if (data.other_user_name) otherName = data.other_user_name
-            phase = data.state
+            // "qr" only says a QR way was taken; its steps come as qrVerification
+            if (data.state !== "qr") phase = data.state
             if (data.state === "cancelled") reason = data.reason || ""
         }
+        onQrVerification: {
+            if (data.flow_id !== flowId) return
+            if (data.state === "shown") { qrWidth = data.width; qrModules = data.modules }
+            phase = data.state === "done" || data.state === "cancelled" || data.state === "confirmed"
+                    ? data.state : "qr_" + data.state
+            if (data.state === "cancelled") reason = data.reason || ""
+        }
+        // no code could be made for this verification: the emoji remain
+        onErrorOccurred: if (cmd === "verification_show_qr" && page.phase === "ready") page.showFailed = true
         onSas: {
             if (data.flow_id !== flowId) return
             phase = data.state

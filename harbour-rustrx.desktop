@@ -25,10 +25,12 @@ X-Share-Methods=room;
 # Tracker index); Camera for the photos taken in the app (a sandboxed app
 # cannot start the stock camera); Audio to play voice messages and videos;
 # Microphone to record voice messages; RemovableMedia for files on a memory
-# card (the pickers list them, and without it the app could not read them).
+# card (the pickers list them, and without it the app could not read them);
+# Location to send where one is (the position is read only while that page
+# is open).
 OrganizationName=net.mowerk
 ApplicationName=harbour-rustrx
-Permissions=Internet;Pictures;Videos;Music;Documents;Downloads;RemovableMedia;MediaIndexing;Camera;Audio;Microphone;Secrets;WebView;UnifiedPush
+Permissions=Internet;Pictures;Videos;Music;Documents;Downloads;RemovableMedia;MediaIndexing;Camera;Audio;Microphone;Secrets;WebView;UnifiedPush;Location
 
 [X-Share Method room]
 Description=Send to a room

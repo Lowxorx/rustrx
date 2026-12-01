@@ -83,6 +83,9 @@ pub(crate) enum Command {
     NotificationReply { room_id: String, body: String },
     /// A sticker from an image pack.
     SendSticker { room_id: String, mxc: String, body: String, info: Option<serde_json::Value>, thread_root: Option<String> },
+    /// Where one is (m.location, m.self): the position in degrees, its
+    /// accuracy in metres, and the text for clients without maps
+    SendLocation { room_id: String, latitude: f64, longitude: f64, accuracy: Option<f64>, body: String, thread_root: Option<String> },
     /// A thread's timeline beside the room's; answered by "thread_timeline".
     OpenThread { room_id: String, thread_root: String },
     CloseThread,
@@ -175,9 +178,15 @@ pub(crate) enum Command {
     /// mark_read clears it; the room list's row shows `marked_unread`.
     MarkUnread { room_id: String },
     Typing { room_id: String, typing: Option<bool> },
-    /// Shown as online to others (servers with presence on); offline is
-    /// set at every login, before the first sync
-    SetPresence { online: bool },
+    /// Shown to others as "online", "unavailable" or "offline" (servers
+    /// with presence on); offline is set at every login, before the first
+    /// sync. status_msg: absent keeps the server's, "" removes it.
+    /// immediate (default true): false changes only what later sync
+    /// requests carry (the status message untouched). Echoed as "presence".
+    SetPresence { presence: String, status_msg: Option<String>, immediate: Option<bool> },
+    /// A person's presence and status message, asked for now: "presence"
+    /// (sliding sync brings none; the classic sync sends changes by itself)
+    GetPresence { user_id: String },
     /// The picture (or its thumbnail) of an event, into the media cache;
     /// with dest_dir a copy for other apps. Answered by "media".
     GetMedia { room_id: String, event_id: String, thumb: Option<bool>, dest_dir: Option<String> },
@@ -352,6 +361,19 @@ pub(crate) enum Command {
     VerificationConfirm { flow_id: String },
     VerificationMismatch { flow_id: String },
     VerificationCancel { flow_id: String },
+    /// This device's QR code for the other one to scan: "qr_verification".
+    VerificationShowQr { flow_id: String },
+    /// The other device's QR code as the camera read it (base64 of its bytes).
+    VerificationScanQr { flow_id: String, data: String },
+    /// The other device scanned this one's code and says so.
+    VerificationQrConfirm { flow_id: String },
+    /// A person's changed identity accepted (their identity warning gone):
+    /// "user_info" again, with the room's details when `room_id` is given.
+    IdentityPin { user_id: String, room_id: Option<String> },
+    /// Our verification of a person withdrawn after their identity changed.
+    IdentityWithdraw { user_id: String, room_id: Option<String> },
+    /// How the members' devices stand in a room: "room_trust".
+    RoomTrust { room_id: String },
     RecoveryRecover { recovery_key: String },
     RecoveryEnable,
     RecoveryReset,
@@ -469,11 +491,11 @@ mod tests {
     /// is a reviewed act: update this list and docs/PROTOCOL.md.
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel", "restore", "set_classic_sync", "logout",
-        "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker",
+        "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "open_media", "media_more", "close_media",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
-        "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
+        "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_presence", "get_media",
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
@@ -488,6 +510,7 @@ mod tests {
         "space_child_set", "space_reorder", "space_ban", "redact_recent",
         "verification_request_self", "verify_user", "verification_accept", "verification_start_sas",
         "verification_confirm", "verification_mismatch", "verification_cancel",
+        "verification_show_qr", "verification_scan_qr", "verification_qr_confirm", "identity_pin", "identity_withdraw", "room_trust",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
         "export_keys", "import_keys", "export_chat",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
@@ -498,7 +521,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 209;
+    const REQUIRED_FIELDS: usize = 221;
 
 
     /// The names serde knows, from its own error for an unknown tag

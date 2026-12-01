@@ -593,6 +593,7 @@ impl Core {
             "store": self.store_state(),
         }));
         self.install_handlers(&client);
+        self.install_presence_handler(&client);
         self.install_call_handlers(&client);
         self.install_join_handler(&client);
         self.report_server_features(client.clone());

@@ -105,13 +105,8 @@ SilicaFlickable {
             description: qsTrId("rustrx-la-show-online-hint")
             checked: app.showOnline
             automaticCheck: false
-            onClicked: {
-                app.showOnline = !app.showOnline
-                // every account: one switch for all of them
-                var all = rustrx.accounts
-                for (var i = 0; i < all.length; i++)
-                    if (all[i].logged_in) rustrx.commandTo(all[i].key, { cmd: "set_presence", online: app.showOnline })
-            }
+            // every account: one switch for all of them (Service.qml sends it)
+            onClicked: app.showOnline = !app.showOnline
         }
 
         // a card under a link: the server fetches the page, so it learns the

@@ -387,7 +387,8 @@ Page {
                                 color: filterButton.pressed || page.sortOpen
                                        ? Theme.highlightColor
                                        : rustrx.sortOrder !== "activity" || page.filterLocked || rustrx.hideMuted
-                                         || rustrx.spaceFilter.length > 0 ? Theme.secondaryHighlightColor
+                                         || rustrx.spaceFilter.length > 0
+                                         || rustrx.unreadOnly || rustrx.mentionsOnly ? Theme.secondaryHighlightColor
                                                                           : Theme.secondaryColor
                             }
                         }
@@ -550,7 +551,13 @@ Page {
                                 //% "Low priority at the bottom"
                                 { key: "lowLast", text: qsTrId("rustrx-me-sort-low-last") },
                                 //% "Hide muted"
-                                { key: "hideMuted", text: qsTrId("rustrx-me-sort-hide-muted") }
+                                { key: "hideMuted", text: qsTrId("rustrx-me-sort-hide-muted") },
+                                //: room list filter: only rooms and chats with unread messages
+                                //% "Unread"
+                                { key: "unreadOnly", text: qsTrId("rustrx-me-filter-unread") },
+                                //: room list filter: only rooms and chats where someone mentioned you
+                                //% "Mentions"
+                                { key: "mentionsOnly", text: qsTrId("rustrx-me-filter-mentions") }
                             ] : []
                             BackgroundItem {
                                 id: optionRow
@@ -879,11 +886,24 @@ Page {
                           //: the room list filtered by a space, nothing in this tab; %1 the space
                           //% "Nothing here from %1"
                           ? qsTrId("rustrx-la-no-space-match").arg(rustrx.spaceFilterName)
+                          : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
+                            && (rustrx.syncState === "running" || rustrx.syncState === "idle")
+                          ? (rustrx.mentionsOnly
+                             //: the room list is empty because the Mentions filter is on
+                             //% "No mentions"
+                             ? qsTrId("rustrx-la-no-mentions")
+                             //: the room list is empty because the Unread filter is on
+                             //% "Nothing unread"
+                             : qsTrId("rustrx-la-no-unread"))
                           : rustrx.syncState === "running" || rustrx.syncState === "idle"
                           //% "Nothing here yet"
                           ? qsTrId("rustrx-la-empty")
                           : qsTrId("rustrx-la-cover-offline")
                     hintText: rustrx.roomFilter.length || (rustrx.spaceFilter.length && !isSpaces) ? ""
+                              : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
+                                && (rustrx.syncState === "running" || rustrx.syncState === "idle")
+                              //% "The filter icon at the top shows the other rooms again."
+                              ? qsTrId("rustrx-la-filter-empty-hint")
                               : !(rustrx.syncState === "running" || rustrx.syncState === "idle")
                               //% "Rustrx connects again by itself once the network is back."
                               ? qsTrId("rustrx-la-offline-hint")

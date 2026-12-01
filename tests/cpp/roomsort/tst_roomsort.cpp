@@ -267,7 +267,8 @@ QVariantMap randomRoom(const QString &id, qint64 ts)
                     { "state", below(10) == 0 ? "invited" : "joined" }, { "is_fav", below(4) == 0 },
                     { "is_low", below(6) == 0 }, { "is_dm", below(3) == 0 }, { "is_space", below(12) == 0 },
                     { "muted", below(6) == 0 }, { "unread", below(3) ? 0 : below(5) },
-                    { "notifications", below(4) ? 0 : below(3) }, { "alias", "#" + id }, { "preview", "hi" },
+                    { "notifications", below(4) ? 0 : below(3) }, { "highlights", below(5) ? 0 : 1 },
+                    { "marked_unread", below(8) == 0 }, { "alias", "#" + id }, { "preview", "hi" },
                     { "inviter", "@x:y" }, { "inviter_known", below(2) == 0 } };
     return r;
 }
@@ -294,7 +295,7 @@ void mutate(Core &core, QSet<QString> &sent, int &next)
     case 2: r["is_fav"] = !r.value("is_fav").toBool(); break;
     case 3: r["is_low"] = !r.value("is_low").toBool(); break;
     case 4: r["state"] = r.value("state") == "invited" ? "joined" : "invited"; break;
-    case 5: r["unread"] = 0; r["notifications"] = 0; break;
+    case 5: r["unread"] = 0; r["notifications"] = 0; r["highlights"] = 0; r["marked_unread"] = false; break;
     case 6: r["muted"] = !r.value("muted").toBool(); break;
     case 7: r["name"] = QStringLiteral("name %1").arg(below(5)); break;
     case 8: r["is_dm"] = !r.value("is_dm").toBool(); break;
@@ -308,6 +309,8 @@ void mutate(Core &core, QSet<QString> &sent, int &next)
         r["unread"] = r.value("unread").toInt() + 1;
         if (below(2))
             r["notifications"] = r.value("notifications").toInt() + 1;
+        if (below(4) == 0)
+            r["highlights"] = r.value("highlights").toInt() + 1;
         break;
     }
     sent.insert(id);
@@ -485,6 +488,49 @@ private slots:
         }
     }
 
+    // "Unread" and "Mentions" in the filter menu: a room without a badge
+    // (or without a mention) leaves the tab, invitations stay, and a room
+    // read on the incremental path leaves it too.
+    // Planted-bug: tabsOf hides by the unread count only (r.badge from
+    // "unread", a room with notifications alone or marked unread hidden).
+    // Planted-bug: the mentions filter reads the notifications count.
+    void unreadAndMentionsFilters()
+    {
+        Lists l(dir("unreadonly"), { QString(), QVariant(), QVariant() });
+        l.settings.setValue("tabs/all/unreadOnly", true);
+        l.lists.reset(new RoomLists(&l.settings));
+        const QVariantList rooms {
+            room("read"),
+            room("counted", { { "unread", 2 } }),
+            room("notified", { { "notifications", 1 } }),
+            room("marked", { { "marked_unread", true } }),
+            room("mention", { { "notifications", 1 }, { "highlights", 1 } }),
+            room("invite", { { "state", "invited" } }),
+        };
+        QCOMPARE(l.all(rooms), QStringList({ "invite", "counted", "notified", "marked", "mention" }));
+        l.lists->setCurrentTab(QStringLiteral("all"));
+        QCOMPARE(l.lists->unreadOnly(), true);
+        QCOMPARE(l.lists->mentionsOnly(), false);
+        // another tab keeps its own (off): the Rooms tab shows the read one
+        QVERIFY(l.lists->rooms()->rowCount() == rooms.size());
+
+        Lists m(dir("mentionsonly"), { QString(), QVariant(), QVariant() });
+        m.settings.setValue("tabs/all/mentionsOnly", true);
+        m.lists.reset(new RoomLists(&m.settings));
+        QCOMPARE(m.all(rooms), QStringList({ "invite", "mention" }));
+
+        // switched from the menu: the current tab's own key
+        Lists s(dir("unreadswitch"), { QString(), QVariant(), QVariant() });
+        s.lists->setCurrentTab(QStringLiteral("all"));
+        QCOMPARE(s.all(rooms).size(), rooms.size());
+        s.lists->setUnreadOnly(true);
+        QCOMPARE(s.settings.value("tabs/all/unreadOnly").toBool(), true);
+        QStringList ids;
+        for (int i = 0; i < s.lists->all()->rowCount(); ++i)
+            ids << s.lists->all()->get(i).value("room_id").toString();
+        QCOMPARE(ids, QStringList({ "invite", "counted", "notified", "marked", "mention" }));
+    }
+
     // Planted-bug: tabValue reads the shared value even where the tab has
     // its own (m_settings->value(key, fallback) always).
     void tabOwnSettings()
@@ -591,6 +637,8 @@ private slots:
                 settings.setValue(k + "favsOnTop", below(2) == 0);
                 settings.setValue(k + "lowLast", below(3) != 0);
                 settings.setValue(k + "hideMuted", below(3) == 0);
+                settings.setValue(k + "unreadOnly", below(4) == 0);
+                settings.setValue(k + "mentionsOnly", below(6) == 0);
             }
             // two accounts, each as deltas (d) and as full events (f); the
             // merged view of each pair
@@ -632,10 +680,12 @@ private slots:
                 if (what == 0) {
                     // a setting of one tab, then shown again
                     const QString k = QStringLiteral("tabs/") + QLatin1String(kinds[below(5)]) + QLatin1Char('/');
-                    switch (below(4)) {
+                    switch (below(6)) {
                     case 0: settings.setValue(k + "sortOrder", QLatin1String(orders[below(3)])); break;
                     case 1: settings.setValue(k + "favsOnTop", below(2) == 0); break;
                     case 2: settings.setValue(k + "lowLast", below(2) == 0); break;
+                    case 3: settings.setValue(k + "unreadOnly", below(2) == 0); break;
+                    case 4: settings.setValue(k + "mentionsOnly", below(3) == 0); break;
                     default: settings.setValue(k + "hideMuted", below(2) == 0); break;
                     }
                     for (auto &p : pairs) {

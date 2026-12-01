@@ -82,6 +82,7 @@ HEADERS += src/Rustrx.h \
     src/DconfOld.h \
     src/StoreKeyGuard.h \
     src/NameProof.h \
+    src/Presence.h \
     src/rustrx_core.h
 
 # the prebuilt core: lib/librustrx.so at build time, next to the data at run time

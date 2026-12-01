@@ -79,6 +79,9 @@ QtObject {
     property alias typingHint: look.typingHint
     // shown as online to others (presence); off: offline, always
     property alias showOnline: own.showOnline
+    // what others see: "auto" (online while Rustrx is in front, else away;
+    // offline while showOnline is off), "online", "unavailable", "offline"
+    property alias presenceMode: own.presenceMode
     // chat names and senders in notifications and on the cover
     property alias chatDetails: own.chatDetails
     // invitations from people we share no room with: a banner and their

@@ -70,6 +70,11 @@ static const char kFavsOnTop[] = "favsOnTop";
 static const bool kFavsOnTopDefault = false;
 static const char kHideMuted[] = "hideMuted";
 static const bool kHideMutedDefault = false;
+// only rooms with something unread, only rooms that mention us
+static const char kUnreadOnly[] = "unreadOnly";
+static const bool kUnreadOnlyDefault = false;
+static const char kMentionsOnly[] = "mentionsOnly";
+static const bool kMentionsOnlyDefault = false;
 static const char kLowLast[] = "lowLast";
 static const bool kLowLastDefault = true;
 

@@ -69,6 +69,10 @@ Page {
     // every room open (audit MI1/T1). The settings the room page asked for
     // already show meanwhile.
     property bool asked
+    // how the other members' devices stand (room_trust): "unsigned",
+    // "verified" or "" (nothing to say), and how many have such a device
+    property string trust
+    property int unsignedMembers
     Component.onCompleted: if (app.roomSettingsById[app.roomSettingsKey(roomId)]) settings = app.roomSettingsById[app.roomSettingsKey(roomId)]
     onStatusChanged: if (status === PageStatus.Activating && !asked) {
         asked = true
@@ -77,6 +81,7 @@ Page {
         if (!isSpace) rustrx.command({ cmd: "get_room_ring", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "get_auto_delete", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "own_room_profile", room_id: roomId })
+        if (!isSpace) rustrx.command({ cmd: "room_trust", room_id: roomId })
         rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
 
@@ -89,6 +94,9 @@ Page {
             membersLoaded = true
         }
         onRoomSettings: if (settings.room_id === page.roomId) page.settings = settings
+        onRoomTrust: if (roomId === page.roomId) { page.trust = trust; page.unsignedMembers = unsignedMembers }
+        // someone's identity changed or was accepted: their devices may too
+        onIdentityWarnings: if (roomId === page.roomId && page.asked) rustrx.command({ cmd: "room_trust", room_id: page.roomId })
         // a page below (a space's) asked for its own link: only on top
         onRoomLink: {
             if (roomId !== page.roomId || pageStack.currentPage !== page) return
@@ -525,6 +533,45 @@ Page {
                 value: info.encrypted ? qsTrId("rustrx-la-on")
                 //% "Off"
                                       : qsTrId("rustrx-la-off")
+            }
+            // the members' devices, nheko's shield kept calm: one small
+            // mark and a line, only when there is something to say (the
+            // message rows' mark for an unverified device, the check)
+            Item {
+                visible: !page.isSpace && info.encrypted && page.trust.length > 0
+                width: parent.width
+                height: visible ? Math.max(trustMark.height, trustLabel.height) : 0
+                Icon {
+                    id: trustMark
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.iconSizeSmall
+                    height: width
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    source: page.trust === "unsigned" ? "image://theme/icon-s-high-importance" : "image://theme/icon-m-acknowledge"
+                    color: page.trust === "unsigned" ? Theme.errorColor : Tunables.securityComplete
+                }
+                Label {
+                    id: trustLabel
+                    anchors {
+                        left: trustMark.right
+                        leftMargin: Theme.paddingMedium
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.secondaryHighlightColor
+                    text: page.trust === "unsigned"
+                          //: %n members with at least one device they did not verify themselves
+                          //% "%n members have a device they did not verify."
+                          ? qsTrId("rustrx-la-room-trust-unsigned", page.unsignedMembers)
+                          //: room details, under Encryption: every other member is verified
+                          //% "You verified everyone here."
+                          : qsTrId("rustrx-la-room-trust-verified")
+                }
             }
             // one way: a room cannot be unencrypted again
             PageButton {

@@ -83,16 +83,16 @@ Item {
             service.whenLoggedIn(account, { cmd: "react", room_id: roomId, event_id: eventId, key: key })
             service.markRead(roomId, undefined, undefined, account)
         }
-        // the core sets offline at every login; online only when asked
+        // the core sets offline at every login; anything else is sent then
         onAccountsChanged: {
             service.flushPending()
             var all = rustrx.accounts
-            var now = {}
+            var now = {}, state = service.presenceNow()
             for (var i = 0; i < all.length; i++) {
                 if (!all[i].logged_in) continue
                 now[all[i].key] = true
-                if (!service.presenceSet[all[i].key] && cfg.showOnline)
-                    rustrx.commandTo(all[i].key, { cmd: "set_presence", online: true })
+                if (!service.presenceSet[all[i].key] && state !== "offline")
+                    rustrx.commandTo(all[i].key, { cmd: "set_presence", presence: state })
             }
             // one logged out and in again is set again
             service.presenceSet = now
@@ -112,6 +112,33 @@ Item {
     }
     // the accounts whose presence was set since they logged in here
     property var presenceSet: ({})
+    // What others see of every account (Settings > Account, and Privacy's
+    // "Show me as online", which decides whether Rustrx ever sends online):
+    // "auto" is online while Rustrx is in front and the screen on, else
+    // unavailable (the stand-in's syncs too); without that switch offline.
+    function presenceNow() {
+        var mode = cfg.presenceMode
+        if (mode === "unavailable" || mode === "offline") return mode
+        if (!cfg.showOnline) return "offline"
+        if (mode === "online") return "online"
+        return service.inFront ? "online" : "unavailable"
+    }
+    // the stand-in has no window, and without one Qt reports it active
+    readonly property bool inFront: !rustrx.windowless && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked
+    // to every logged-in account; a setting changed goes out at once (the
+    // status message kept), the app's coming and going with the next sync
+    function sendPresence(immediate) {
+        var all = rustrx.accounts, state = presenceNow()
+        for (var i = 0; i < all.length; i++)
+            if (all[i].logged_in)
+                rustrx.commandTo(all[i].key, { cmd: "set_presence", presence: state, immediate: immediate })
+    }
+    onInFrontChanged: if (cfg.presenceMode === "auto" && cfg.showOnline) service.sendPresence(false)
+    Connections {
+        target: cfg
+        onPresenceModeChanged: service.sendPresence(true)
+        onShowOnlineChanged: service.sendPresence(true)
+    }
     // a classic call (Voip) rings like an Element Call ring; Answer and
     // Decline reach it through the same notification actions
     Connections {

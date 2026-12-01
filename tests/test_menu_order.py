@@ -27,7 +27,7 @@ def run(expr):
     return json.loads(out.stdout)
 
 
-DEFAULTS = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "more",
+DEFAULTS = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "selectmany", "more",
             "quote", "select", "link", "forward", "emoji", "makeemoji", "source", "pin", "report", "remove"]
 
 
@@ -59,7 +59,7 @@ def test_split_by_the_line_and_skips_what_the_message_has_not():
     rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "endpoll", "save", "remove", "makeemoji")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "copy"]
-    assert got["more"] == ["quote", "select", "link", "forward", "emoji", "source", "pin", "report"]
+    assert got["more"] == ["selectmany", "quote", "select", "link", "forward", "emoji", "source", "pin", "report"]
 
 
 def test_room_overflow_goes_first_on_the_more_page_in_order():
@@ -68,7 +68,7 @@ def test_room_overflow_goes_first_on_the_more_page_in_order():
     got = split(rows, 2)
     assert got["direct"] == ["reply", "thread"]
     assert got["more"][:4] == ["edit", "history", "copy", "save"]
-    assert got["more"][4:6] == ["quote", "select"]
+    assert got["more"][4:7] == ["selectmany", "quote", "select"]
 
 
 def test_edit_history_is_in_the_menu_after_edit():
@@ -120,3 +120,14 @@ def test_every_key_has_a_name_and_rows():
     rows = set(re.findall(r"^\s+(\w+): ", body, re.M))
     assert keys == named, keys ^ named
     assert keys - {"more"} == rows, (keys - {"more"}) ^ rows
+
+
+def test_select_several_is_in_the_menu_before_the_line():
+    """"Select" (several messages, SelectPage) is the last entry above the
+    line by default, and a stored order from before it gets it after Save.
+    Planted-bug: put "selectmany" after "more" in the defaults."""
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "endpoll", "save", "remove")}
+    got = split(rows, 4)
+    assert got["direct"] == ["reply", "thread", "copy", "selectmany"]
+    old = run("parse('reply,thread,edit,endpoll,copy,save,more,select')")
+    assert old.index("selectmany") == old.index("save") + 1 and old.index("selectmany") < old.index("more")

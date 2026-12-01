@@ -60,6 +60,10 @@ pub(crate) const SESSION_GONE_WAITS: [Duration; 3] =
 /// Another person's verification request waits this long for their
 /// profile name; past it the request goes out with the user ID only.
 pub(crate) const VERIFY_NAME_TIMEOUT: Duration = Duration::from_secs(5);
+/// A room's state of its members' devices (room_trust) is looked up for
+/// rooms up to this many members: every member's devices are read from
+/// the crypto store, and a larger room says nothing.
+pub(crate) const ROOM_TRUST_MAX_MEMBERS: usize = 200;
 /// A logout waits this long for the server; after it, the phone's side is
 /// done anyway (the SDK alone would retry for up to 15 minutes).
 pub(crate) const LOGOUT_SERVER_TIMEOUT: Duration = Duration::from_secs(15);

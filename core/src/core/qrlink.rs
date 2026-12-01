@@ -14,9 +14,13 @@ use std::future::IntoFuture;
 
 /// A code to draw: the event fields the QR pages paint from.
 pub(crate) fn qr_modules(data: &QrCodeData) -> Result<serde_json::Value> {
-    let code = qrcode::QrCode::new(data.to_bytes())?;
+    Ok(code_modules(&qrcode::QrCode::new(data.to_bytes())?))
+}
+
+/// Any code as those fields (a login's, a verification's).
+pub(crate) fn code_modules(code: &qrcode::QrCode) -> serde_json::Value {
     let modules: String = code.to_colors().iter().map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' }).collect();
-    Ok(json!({"width": code.width(), "modules": modules}))
+    json!({"width": code.width(), "modules": modules})
 }
 
 /// How Rustrx registers with the account service for a QR login: a native

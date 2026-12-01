@@ -58,6 +58,10 @@ QtObject {
         case "select":
             //% "Select text"
             return qsTrId("rustrx-me-select-text")
+        case "selectmany":
+            //: a message's menu: choose several messages to forward, delete or copy together
+            //% "Select"
+            return qsTrId("rustrx-me-select-messages")
         case "link":
             //% "Copy link"
             return qsTrId("rustrx-me-copy-link")
@@ -110,6 +114,9 @@ QtObject {
             break
         case "select":
             open(Qt.resolvedUrl("../pages/TranscriptPage.qml"), { roomName: info.roomName || "", startId: info.rowId }, from)
+            break
+        case "selectmany":
+            open(Qt.resolvedUrl("../pages/SelectPage.qml"), { roomId: info.roomId, roomName: info.roomName || "", startId: info.eventId }, from)
             break
         case "link":
             Clipboard.text = "https://matrix.to/#/" + encodeURIComponent(info.roomId) + "/" + encodeURIComponent(info.eventId)

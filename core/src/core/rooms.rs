@@ -602,6 +602,23 @@ impl Core {
             UserPowerLevel::Int(i) => i64::from(i),
             _ => 0,
         };
+        // their devices with each one's trust, and how their identity
+        // stands: a change since it was first seen is known only in a room
+        // whose page is open (the SDK's room stream, trust.rs)
+        if client.user_id() != Some(&*user) {
+            let (devices, _) = self.user_devices(&client, &user).await;
+            info["devices"] = json!(devices);
+            let warning = room_id
+                .and_then(|r| RoomId::parse(r).ok())
+                .and_then(|r| self.identity_warning(&r, &user));
+            info["identity_state"] = json!(match (&identity, warning) {
+                (_, Some(w)) => w,
+                (Some(i), None) if i.has_verification_violation() => "verification_violation",
+                (Some(i), None) if i.is_verified() => "verified",
+                (Some(_), None) => "pinned",
+                (None, None) => "",
+            });
+        }
         if let Some(room) = room_id.and_then(|r| RoomId::parse(r).ok()).and_then(|r| client.get_room(&r)) {
             info["room_id"] = json!(room.room_id().as_str());
             if let Ok(Some(member)) = room.get_member_no_sync(&user).await {

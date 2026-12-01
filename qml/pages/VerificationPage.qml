@@ -83,14 +83,14 @@ ShortPage {
             // not by a device name they chose (NET-6)
             if (info.self_verification === false) {
                 //: %1 the person's name, %2 their user ID
-                //% "%1 (%2) wants to verify you. Accept to compare emoji."
+                //% "%1 (%2) wants to verify you. Accept to verify, by emoji or QR code."
                 if (otherName.length) return qsTrId("rustrx-la-ver-requested-other").arg(otherName).arg(info.other_user || "")
                 //: %1 the person's user ID (no name known)
-                //% "%1 wants to verify you. Accept to compare emoji."
+                //% "%1 wants to verify you. Accept to verify, by emoji or QR code."
                 return qsTrId("rustrx-la-ver-requested-other-id").arg(info.other_user || "")
             }
             //: %1 the other device's name or id
-            //% "%1 wants to verify this phone. Accept to compare emoji."
+            //% "%1 wants to verify this phone. Accept to verify, by emoji or QR code."
             return qsTrId("rustrx-la-ver-requested").arg(info.other_device_name || info.other_device || info.other_user || "")
         //% "Starting the emoji comparison…"
         case "sas": return qsTrId("rustrx-la-ver-starting")

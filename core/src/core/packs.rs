@@ -13,6 +13,7 @@ use matrix_sdk::ruma::events::{
 };
 use matrix_sdk::ruma::serde::Raw;
 use std::path::Path;
+use tracing::Instrument;
 use crate::serialize::escape_html;
 
 const USER_EMOTES: &str = "im.ponies.user_emotes";
@@ -460,7 +461,7 @@ impl Core {
             return None;
         }
         *requests += 1;
-        match account.fetch_account_data(GlobalAccountDataEventType::from(kind)).await {
+        match account.fetch_account_data(GlobalAccountDataEventType::from(kind)).instrument(crate::missing_ok_span()).await {
             Ok(r) => {
                 with_cache(&self.data_dir, generation, |c| c.fetched.insert(kind, r.clone()));
                 let _held = store_lock().lock().await;
@@ -726,7 +727,7 @@ impl Core {
         let client = self.client().await?;
         let account = client.account();
         let kind = GlobalAccountDataEventType::from(USER_EMOTES);
-        let mut v = match account.fetch_account_data(kind.clone()).await? {
+        let mut v = match account.fetch_account_data(kind.clone()).instrument(crate::missing_ok_span()).await? {
             Some(raw) => raw_value(&raw),
             None => json!({}),
         };

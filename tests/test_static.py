@@ -1288,3 +1288,31 @@ def test_held_media_load_only_at_a_tap():
     # each page hands the setting to its rows
     for page in ("RoomPage.qml", "ThreadPage.qml"):
         assert "mediaAutoload: page.mediaLoads" in code(ROOT / "qml/pages" / page), page
+
+
+def test_emoji_crop_square_goes_after_its_dialog():
+    """The crop dialog's ImageMetadata watches the square it wrote and reads
+    it again when the file goes while the dialog lives ("Failed to read
+    image data", 0.8.7 C2). So addEmojiFrom keeps the file, and the flow
+    drops it only after crop.destroy(). Planted-bug: remove it in
+    addEmojiFrom again, or call dropEmojiCrop before the destroy."""
+    media = code(ROOT / "src/Media.cpp")
+    add = media[media.index("void Media::addEmojiFrom("):]
+    add = add[:add.index("\n}\n")]
+    assert "QFile::remove" not in add
+    drop = media[media.index("void Media::dropEmojiCrop("):]
+    drop = drop[:drop.index("\n}\n")]
+    assert "EmojiPicture::isCropFile" in drop and "Qt::QueuedConnection" in drop
+    app = code(ROOT / "qml/harbour-rustrx.qml")
+    clean = app[app.index("var cleanUp = function"):]
+    clean = clean[:clean.index("\n        }\n")]
+    assert clean.index("crop.destroy()") < clean.index("rustrx.dropEmojiCrop(props.path)")
+
+
+def test_location_row_shows_the_place_not_the_body():
+    """A place's row shows the coordinates from its geo: URI, not the event's
+    text (clients put the raw URI or their own words there; 0.8.7 C2 showed
+    "geo:...;u=25000"); a live location, without a URI, keeps its text.
+    Planted-bug: model.body first again."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    assert re.search(r'if \(msgType === "location"\) return \(Markup\.placeText\(model\.geo_uri\) \|\| model\.body \|\| ""\)', s)

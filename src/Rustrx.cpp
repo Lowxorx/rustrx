@@ -1529,6 +1529,11 @@ QString Rustrx::emojiCropPath() const
     return m_media->emojiCropPath();
 }
 
+void Rustrx::dropEmojiCrop(const QString &path)
+{
+    m_media->dropEmojiCrop(path);
+}
+
 void Rustrx::setOwnRoomAvatar(const QString &roomId, const QString &path)
 {
     m_media->setOwnRoomAvatar(roomId, path);

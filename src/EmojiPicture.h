@@ -21,6 +21,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QFileInfo>
 #include <QImage>
 
 // A picture made into a custom emoji (Media::addEmojiFrom): cut to the
@@ -39,6 +40,14 @@ inline QImage square(const QImage &img)
     if (side > Keys::kEmojiEdge)
         out = out.scaled(Keys::kEmojiEdge, Keys::kEmojiEdge, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     return out;
+}
+
+// the crop dialog's square (Media::emojiCropPath): a file of `dir` named
+// emoji-crop-*; nothing else is removed as one (a picture from the phone)
+inline bool isCropFile(const QString &path, const QString &dir)
+{
+    const QFileInfo f(path);
+    return !path.isEmpty() && f.absolutePath() == dir && f.fileName().startsWith(QLatin1String("emoji-crop-"));
 }
 
 // the file's bytes, and its suffix ("png" or "jpg")

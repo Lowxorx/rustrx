@@ -799,9 +799,12 @@ ListItem {
                                     var size = model.size ? " (" + Format.formatFileSize(model.size) + ")" : ""
                                     return (model.filename || model.body || "") + size
                                 }
+                                // a place: its coordinates, not the event's text (a
+                                // client's own words around the geo: URI); a live
+                                // location has no URI and keeps its text
                                 //: a shared location, tap opens it in a maps app
                                 //% "Location (tap to open)"
-                                if (msgType === "location") return (model.body || "") + "\n" + qsTrId("rustrx-la-location-open")
+                                if (msgType === "location") return (Markup.placeText(model.geo_uri) || model.body || "") + "\n" + qsTrId("rustrx-la-location-open")
                                 //% "Verification request"
                                 if (msgType === "verification") return qsTrId("rustrx-la-verification-request")
                                 // the model renders plain bodies (body_html) once

@@ -58,6 +58,19 @@ private slots:
         QVERIFY(!jpg.isEmpty() && jpg.size() <= 160 * 1024);
         QVERIFY(EmojiPicture::encode(noise, &suffix, 100).isEmpty());
     }
+
+    // Only the crop dialog's square is removed once the flow is done, never
+    // the picture it came from. Planted-bugs: no folder check (a gallery
+    // picture named emoji-crop-* goes), no name check (any outgoing file).
+    void onlyTheCropSquareIsRemoved()
+    {
+        const QString dir = QStringLiteral("/home/u/.cache/app/outgoing");
+        QVERIFY(EmojiPicture::isCropFile(dir + "/emoji-crop-1796092618528.png", dir));
+        QVERIFY(!EmojiPicture::isCropFile(QStringLiteral("/home/u/Pictures/emoji-crop-1.png"), dir));
+        QVERIFY(!EmojiPicture::isCropFile(dir + "/sub/emoji-crop-1.png", dir));
+        QVERIFY(!EmojiPicture::isCropFile(dir + "/emoji-1.png", dir));
+        QVERIFY(!EmojiPicture::isCropFile(QString(), dir));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestEmojiPicture)

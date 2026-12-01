@@ -510,6 +510,7 @@ public:
     // emoji in one's own pack; where the crop dialog writes its square
     Q_INVOKABLE void addEmojiFrom(const QString &path, const QString &shortcode);
     Q_INVOKABLE QString emojiCropPath() const;
+    Q_INVOKABLE void dropEmojiCrop(const QString &path);
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);

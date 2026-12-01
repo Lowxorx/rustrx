@@ -22,9 +22,20 @@ pub(crate) fn geo_uri(latitude: f64, longitude: f64, accuracy: Option<f64>) -> R
     Ok(uri)
 }
 
+/// The text clients without maps show, and the room list and notifications
+/// of most: the one given, or "Location: " and the coordinates as the URI
+/// has them. English, as other clients send theirs; Rustrx's own row shows
+/// the URI's numbers.
+pub(crate) fn location_body(body: &str, latitude: f64, longitude: f64) -> String {
+    match body.trim() {
+        "" => format!("Location: {latitude:.6}, {longitude:.6}"),
+        b => b.to_owned(),
+    }
+}
+
 impl Core {
     /// The place as a message (in the thread when thread_root is given);
-    /// body is the text clients without maps show, the URI when empty.
+    /// body is the text clients without maps show, location_body when empty.
     pub(crate) async fn send_location(
         &'static self,
         room_id: &str,
@@ -37,11 +48,7 @@ impl Core {
         let uri = geo_uri(latitude, longitude, accuracy)?;
         let room = self.room(room_id).await?;
         let tl = self.timeline_target(&room, thread_root).await?;
-        let body = match body.trim() {
-            "" => uri.clone(),
-            b => b.to_owned(),
-        };
-        tl.send_location(body, uri, None, None, Some(AssetType::Self_), None).await?;
+        tl.send_location(location_body(body, latitude, longitude), uri, None, None, Some(AssetType::Self_), None).await?;
         Ok(())
     }
 }
@@ -62,5 +69,15 @@ mod tests {
         assert!(geo_uri(0.0, -180.1, None).is_err());
         assert!(geo_uri(f64::NAN, 0.0, None).is_err());
         assert!(geo_uri(0.0, f64::INFINITY, None).is_err());
+    }
+
+    /// The body is words and the same numbers as the URI, never the URI
+    /// itself (0.8.7 C2: the row and other clients showed "geo:...;u=25000").
+    /// Planted-bug: send the URI as the body again.
+    #[test]
+    fn body_reads_as_words() {
+        assert_eq!(location_body("", 51.1981, 6.68504), "Location: 51.198100, 6.685040");
+        assert_eq!(location_body("  ", -33.8688, 151.2093), "Location: -33.868800, 151.209300");
+        assert_eq!(location_body(" Home ", 1.0, 2.0), "Home");
     }
 }

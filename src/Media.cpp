@@ -237,9 +237,7 @@ void Media::addEmojiFrom(const QString &path, const QString &shortcode)
     QImageReader reader(local);
     reader.setAutoTransform(true);
     const QImage image = EmojiPicture::square(reader.read());
-    // the crop dialog's file has done its work
-    if (QFileInfo(local).absolutePath() == outgoingDir() && QFileInfo(local).fileName().startsWith(QLatin1String("emoji-crop-")))
-        QFile::remove(local);
+    // the crop dialog's file stays until the dialog is gone (dropEmojiCrop)
     if (image.isNull()) {
         emit errorOccurred(cmd, reader.errorString());
         return;
@@ -259,6 +257,22 @@ void Media::addEmojiFrom(const QString &path, const QString &shortcode)
 QString Media::emojiCropPath() const
 {
     return outgoingDir() + "/emoji-crop-" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".png";
+}
+
+// after the crop dialog's destroy(): its ImageMetadata watches the square
+// and read it again when it went while the dialog lived ("Failed to read
+// image data", 0.8.7 C2). Queued, so it comes after the dialog's
+// DeferredDelete posted before it.
+void Media::dropEmojiCrop(const QString &path)
+{
+    const QString local = localPath(path);
+    if (EmojiPicture::isCropFile(local, outgoingDir()))
+        QMetaObject::invokeMethod(this, "removeFile", Qt::QueuedConnection, Q_ARG(QString, local));
+}
+
+void Media::removeFile(const QString &path)
+{
+    QFile::remove(path);
 }
 
 // prepared files the core has long read: away, before they pile up; those

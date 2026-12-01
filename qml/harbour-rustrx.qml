@@ -247,7 +247,9 @@ ApplicationWindow {
             if (all[i].key === key) return String(all[i].user_id || "").replace(/^@/, "").split(":")[0]
         return ""
     }
+    // (none for a row without an account: the chip stays unpainted)
     function accountColour(key) {
+        if (typeof key !== "number") return "transparent"
         var c = Tunables.accountColours
         return c[((key % c.length) + c.length) % c.length]
     }
@@ -1139,7 +1141,7 @@ ApplicationWindow {
     // writes its file after it left the screen, the stack would destroy
     // it first), held by emojiFlow (no visual parent: nothing shows before
     // it is pushed), and destroyed once both are out of the stack and the
-    // crop is done.
+    // crop is done; the square's file goes after them.
     property Component _emojiCrop
     QtObject { id: emojiFlow }
     function makeEmoji(path, back, replacing) {
@@ -1168,7 +1170,11 @@ ApplicationWindow {
             if (crop && crop.editInProgress) { crop.finished.connect(cleanUp); return }
             gone = true
             named.destroy()
-            if (crop) crop.destroy()
+            if (crop) {
+                crop.destroy()
+                // the square goes after the dialog that watches it
+                rustrx.dropEmojiCrop(props.path)
+            }
         }
         named.statusChanged.connect(function () { if (named.status === PageStatus.Inactive) cleanUp() })
         if (crop) crop.statusChanged.connect(function () { if (crop.status === PageStatus.Inactive) cleanUp() })

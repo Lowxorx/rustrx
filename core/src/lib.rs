@@ -167,7 +167,7 @@ impl std::io::Write for LogWriter {
             let line: Vec<u8> = self.0.drain(..=pos).collect();
             let text = String::from_utf8_lossy(&line);
             let text = text.trim_end();
-            if is_expected_token_expiry(text) {
+            if is_expected_token_expiry(text) || is_expected_missing_account_data(text) {
                 continue;
             }
             // what servers and serde echo stays out of the log (redact.rs)
@@ -192,6 +192,21 @@ impl std::io::Write for LogWriter {
 /// expected 401 lines only filled the log, about 250 a day per phone.
 fn is_expected_token_expiry(line: &str) -> bool {
     line.contains("matrix_sdk::http_client") && line.contains("UnknownToken")
+}
+
+/// Account data that is not there yet is answered with a 404, which the SDK
+/// logs as an ERROR before it hands back "none": the custom emoji packs ask
+/// for theirs (packs.rs), and none is the usual answer. Only the reads in
+/// this span are left out of the log (fmt names it before the SDK's
+/// target), so another 404 stays, whatever the server's wording.
+pub(crate) fn missing_ok_span() -> tracing::Span {
+    tracing::info_span!("account_data_missing_ok")
+}
+
+fn is_expected_missing_account_data(line: &str) -> bool {
+    line.contains("account_data_missing_ok")
+        && line.contains("matrix_sdk::http_client")
+        && line.contains("status_code: 404")
 }
 
 /// The key for the local store from sailfish-secrets (the app sets it before
@@ -373,6 +388,50 @@ mod tests {
         let unavailable = "ERROR matrix_sdk::http_client: Error while sending request: Api(Server(MatrixError(Error { status_code: 503, body: Standard(StandardErrorBody { kind: Unknown, message: \"Unable to introspect the access token\" }) })))";
         assert!(!is_expected_token_expiry(unavailable));
         assert!(!is_expected_token_expiry("WARN rustrx::core::session: token refresh failed: UnknownToken"));
+    }
+
+    /// A missing account data read in its span is left out, as the log's
+    /// format writes it; a 404 outside the span, and a 503 inside it, stay.
+    /// Planted-bugs: match the 404 alone, or the span name alone; rename
+    /// the span without the filter.
+    #[test]
+    fn only_expected_missing_account_data_is_hidden() {
+        use std::sync::{Arc, Mutex};
+        #[derive(Clone, Default)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buf = Buf::default();
+        let out = buf.clone();
+        // as rustrx_start sets it up
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new("warn,rustrx=info"))
+            .with_ansi(false)
+            .without_time()
+            .with_writer(move || out.clone())
+            .finish();
+        let missing = "Error while sending request: Api(Server(MatrixError(Error { status_code: 404, body: Standard(StandardErrorBody { kind: NotFound, message: \"Account data not found\" }) })))";
+        let busy = "Error while sending request: Api(Server(MatrixError(Error { status_code: 503, body: Standard(StandardErrorBody { kind: Unknown, message: \"busy\" }) })))";
+        tracing::subscriber::with_default(subscriber, || {
+            missing_ok_span().in_scope(|| {
+                tracing::error!(target: "matrix_sdk::http_client", "{missing}");
+                tracing::error!(target: "matrix_sdk::http_client", "{busy}");
+            });
+            tracing::error!(target: "matrix_sdk::http_client", "{missing}");
+        });
+        let text = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        assert!(is_expected_missing_account_data(lines[0]), "{}", lines[0]);
+        assert!(!is_expected_missing_account_data(lines[1]), "{}", lines[1]);
+        assert!(!is_expected_missing_account_data(lines[2]), "{}", lines[2]);
     }
 
     /// A binary code, drawn as the login page draws one, reads back byte

@@ -217,7 +217,7 @@ Page {
                 // a changed identity says it in its own words below
                 visible: page.loaded && !page.info.is_self && !page.identityChanged
                 text: page.info.verified
-                      //% "Verified: you compared emoji with them."
+                      //% "Verified."
                       ? qsTrId("rustrx-la-user-verified")
                       : page.info.has_identity
                         //% "Not verified. Verify to be sure messages from them are theirs."

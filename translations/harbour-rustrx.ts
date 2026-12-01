@@ -564,7 +564,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-requested">
-        <source>%1 wants to verify this phone. Accept to compare emoji.</source>
+        <source>%1 wants to verify this phone. Accept to verify, by emoji or QR code.</source>
         <extracomment>%1 the other device&apos;s name or id</extracomment>
         <translation type="unfinished"></translation>
     </message>
@@ -2313,7 +2313,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-user-verified">
-        <source>Verified: you compared emoji with them.</source>
+        <source>Verified.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-user-unverified">
@@ -3788,12 +3788,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-requested-other">
-        <source>%1 (%2) wants to verify you. Accept to compare emoji.</source>
+        <source>%1 (%2) wants to verify you. Accept to verify, by emoji or QR code.</source>
         <extracomment>%1 the person&apos;s name, %2 their user ID</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-requested-other-id">
-        <source>%1 wants to verify you. Accept to compare emoji.</source>
+        <source>%1 wants to verify you. Accept to verify, by emoji or QR code.</source>
         <extracomment>%1 the person&apos;s user ID (no name known)</extracomment>
         <translation type="unfinished"></translation>
     </message>

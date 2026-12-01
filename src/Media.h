@@ -76,8 +76,10 @@ public:
     // a picture into the user's own emoji under the shortcode: square,
     // small (EmojiPicture.h), then the core's add_user_emote_file
     void addEmojiFrom(const QString &path, const QString &shortcode);
-    // where the crop dialog writes its square (the outgoing folder)
+    // where the crop dialog writes its square (the outgoing folder); away
+    // once the dialog is destroyed
     QString emojiCropPath() const;
+    void dropEmojiCrop(const QString &path);
     void getMedia(const QString &roomId, const QString &eventId, bool thumb);
     void exportMedia(const QString &roomId, const QString &eventId);
 
@@ -91,6 +93,7 @@ signals:
 private slots:
     // a video copy's stripping (VideoStrip, off the GUI thread) ended
     void videoStripped(int id, bool ok, const QString &out, const QString &stem);
+    void removeFile(const QString &path);
 
 private:
     // an avatar picture upright, at most 512 px, in the cache; its path and size

@@ -63,7 +63,8 @@ HTML had an `<img>` with an `mxc://` address that Qt cannot load.
 ## Part 2: custom emoji and stickers
 
 Status (0.4.4, built 2026-11-15, not yet tested): use and grab are in;
-making new ones from a picture comes later. The core reads the packs
+making new ones from a picture came in 0.8.7 (see "A custom emoji from a
+picture" below). The core reads the packs
 (`image_packs`: the user's own and the list of enabled ones from the
 account data in the store, the enabled ones and the room's from the
 server, kept for 24 hours and asked again when a pack's state event
@@ -151,4 +152,28 @@ Gaps:
   does not have (404, or 403) is kept as gone like any answer. A pack
   changed in a room whose timeline this phone did not see (a gap after
   long offline, a room left and joined again) shows within 24 hours.
+
+## A custom emoji from a picture (0.8.7)
+
+Promised to dodoradio. From a picture in the chat (its menu, "Make custom
+emoji", on the More… page by default; `makeemoji` in `qml/menu-order.js`)
+or from the gallery (Settings > Account > Make custom emoji, the system's
+picture picker):
+
+1. the system's crop view, square only (Sailfish.Gallery's
+   `ImageEditDialog` with `cropOnly`, as the avatar picker uses it;
+   `qml/pages/EmojiCropDialog.qml`). It writes the square into the
+   outgoing folder once it has left the screen. Where the module is
+   missing, this step is skipped and the middle square is taken;
+2. the name (`qml/pages/NewEmojiDialog.qml`): the square, a "Shortcode"
+   field (colons and spaces are dropped), Add;
+3. `Media::addEmojiFrom` (`src/EmojiPicture.h`): the middle square, at
+   most 256 px a side, PNG, or JPEG when the PNG is above the 256 KiB
+   that `fetch_emote` keeps (else the emoji would never show);
+4. the core's `add_user_emote_file`: only a file in the outgoing folder,
+   at most 256 KiB, uploaded (unencrypted, as every pack image is, also
+   when the picture came from an encrypted room), removed after, then
+   into `im.ponies.user_emotes` as "Add to my emoji" does, with its
+   `info` (`mimetype`, `size`, `w`, `h`). "Added :code: to your emoji"
+   follows (now the app's notice, so it shows from Settings too).
 

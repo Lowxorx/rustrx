@@ -16,6 +16,10 @@ use std::path::Path;
 use crate::serialize::escape_html;
 
 const USER_EMOTES: &str = "im.ponies.user_emotes";
+/// A shortcode as the pack keeps it: no colons, no white space.
+fn emote_code(shortcode: &str) -> String {
+    shortcode.trim_matches(':').chars().filter(|c| !c.is_whitespace() && *c != ':').collect()
+}
 const EMOTE_ROOMS: &str = "im.ponies.emote_rooms";
 const ROOM_EMOTES: &str = "im.ponies.room_emotes";
 
@@ -674,11 +678,46 @@ impl Core {
     /// A custom emoji seen somewhere into the user's own pack (its address
     /// is reused, nothing is uploaded). Answered by "emote_added".
     pub(crate) async fn add_user_emote(&'static self, shortcode: &str, url: &str) -> Result<()> {
-        let code: String = shortcode
-            .trim_matches(':')
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != ':')
-            .collect();
+        self.add_user_image(shortcode, url, None).await
+    }
+
+    /// A picture made into a custom emoji (from a chat's picture or the
+    /// gallery, cropped square and scaled by the UI, Media::addEmojiFrom):
+    /// uploaded, then into the user's own pack as add_user_emote does, with
+    /// its size and type. Answered by "emote_added". The upload is plain,
+    /// as every pack image is, whatever room the picture came from.
+    pub(crate) async fn add_user_emote_file(&'static self, shortcode: &str, path: &str, w: Option<u32>, h: Option<u32>) -> Result<()> {
+        let code = emote_code(shortcode);
+        if code.is_empty() {
+            bail!("no shortcode");
+        }
+        let file = Path::new(path);
+        // only what the UI prepared for sending (audit 0.8.4 SEC4)
+        if !super::checks::made_for_sending(file) {
+            bail!("not a prepared picture");
+        }
+        let data = tokio::fs::read(file).await?;
+        // what fetch_emote keeps: a larger one would never show
+        if data.len() > crate::consts::EMOTE_MAX_BYTES {
+            super::checks::remove_if_made_for_sending(file).await;
+            bail!("the picture is too large for an emoji");
+        }
+        let mime = mime_guess::from_path(file).first_or(mime::IMAGE_PNG);
+        let size = data.len();
+        let client = self.client().await?;
+        let uploaded = client.media().upload(&mime, data, None).await;
+        super::checks::remove_if_made_for_sending(file).await;
+        let url = uploaded?.content_uri.to_string();
+        let mut info = json!({"mimetype": mime.essence_str(), "size": size});
+        if let (Some(w), Some(h)) = (w, h) {
+            info["w"] = json!(w);
+            info["h"] = json!(h);
+        }
+        self.add_user_image(&code, &url, Some(info)).await
+    }
+
+    async fn add_user_image(&'static self, shortcode: &str, url: &str, info: Option<Value>) -> Result<()> {
+        let code = emote_code(shortcode);
         if code.is_empty() {
             bail!("no shortcode");
         }
@@ -705,7 +744,10 @@ impl Core {
             name = format!("{code}{n}");
             n += 1;
         }
-        images[&name] = json!({"url": url});
+        images[&name] = match info {
+            Some(info) => json!({"url": url, "info": info}),
+            None => json!({"url": url}),
+        };
         let raw: Raw<AnyGlobalAccountDataEventContent> = Raw::new(&v)?.cast_unchecked();
         account.set_account_data_raw(kind, raw).await?;
         // the store has it once the sync brings it back; offered from now
@@ -720,6 +762,15 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shortcode typed for a new emoji keeps no colons or spaces.
+    /// Planted-bug: trim the colons at the ends only.
+    #[test]
+    fn a_shortcode_as_the_pack_keeps_it() {
+        assert_eq!(emote_code(":my cat:"), "mycat");
+        assert_eq!(emote_code(" party:time "), "partytime");
+        assert_eq!(emote_code("::"), "");
+    }
 
     #[test]
     fn cache_is_per_login_and_old_tasks_are_ignored() {

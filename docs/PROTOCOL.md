@@ -88,6 +88,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `knock_answer` | `room_id`, `user_id`, `accept`, `ban?`, `reason?` | `knock_requests` |
 | `knock_seen` | `room_id`, `user_ids` | `knock_requests` |
 | `add_user_emote` | `shortcode`, `mxc` | `emote_added` |
+| `add_user_emote_file` | `shortcode`, `path` (a picture the UI prepared in its outgoing folder, at most 256 KiB, removed after the upload), `w?`, `h?` | `emote_added` (uploaded unencrypted, as every pack image) |
 | `event_source` | `room_id`, `event_id` | `event_source` |
 | `edit_history` | `room_id`, `event_id` (a loaded message) | `edit_history`; the edits are asked of the server (relations of type `m.replace`, up to 10 pages of 50) |
 | `thread_list` | `room_id` | `thread_list` (live until `close_thread_list`) |
@@ -319,7 +320,10 @@ stream is old and dropped; one that skips a `seq`, comes from a later
 stream before its full one, or names a room the UI does not have, is not
 applied, and the UI sends `rooms_resync` (once, until a full event
 comes). Until 0.8.2 (version 3) `rooms` carried the whole list as an
-array each time.
+array each time. A space's row carries `child_ids`, the room ids of its
+`m.space.child` events that are not empty (`children` is their number),
+and every row `parents`, the room ids of its `m.space.parent` events: the
+UI's filter by space follows them (`RoomLists::spaceKeys`).
 
 ### Timeline events
 `timeline` and `thread_timeline` come on every change of the open

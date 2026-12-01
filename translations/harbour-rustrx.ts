@@ -4224,5 +4224,65 @@
         <extracomment>deactivation dialog: label of the password field</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-space-filter">
+        <source>Filter by space</source>
+        <extracomment>filter menu: opens the list of spaces to filter the rooms by</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-space-filter">
+        <source>Filter by space</source>
+        <extracomment>page title: choose a space whose rooms the room list shows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-filter-all">
+        <source>All rooms</source>
+        <extracomment>the space filter&apos;s first choice: no filter</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-space-match">
+        <source>Nothing here from %1</source>
+        <extracomment>the room list filtered by a space, nothing in this tab; %1 the space</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pause-music">
+        <source>Pause music during calls</source>
+        <extracomment>settings switch: other apps&apos; music pauses during a call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pause-music-hint">
+        <source>Music and other players pause while a call rings or runs, and play again after it. Only what Rustrx paused plays again.</source>
+        <extracomment>under the switch Pause music during calls</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-make-emoji">
+        <source>Make custom emoji</source>
+        <extracomment>a picture&apos;s menu: makes a custom emoji of it (cropped square, named)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-emoji-picture">
+        <source>Picture for the emoji</source>
+        <extracomment>the gallery&apos;s title when picking a picture for a custom emoji</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-crop-emoji">
+        <source>Crop emoji</source>
+        <extracomment>title of the crop view: the square that becomes a custom emoji</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-add-emoji">
+        <source>Add</source>
+        <extracomment>accepts the new custom emoji</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-new-emoji">
+        <source>New custom emoji</source>
+        <extracomment>title of the dialog that names a new custom emoji</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-emoji-shortcode">
+        <source>Shortcode</source>
+        <extracomment>the new custom emoji&apos;s name, typed as :name: in a message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

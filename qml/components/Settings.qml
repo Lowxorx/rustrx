@@ -49,6 +49,9 @@ QtObject {
     // goes over the lock screen; off: the ring is its notification only
     // (App > Behaviour; the author's opt-out). Read by every process
     property alias forceCallUi: look.forceCallUi
+    // other apps' music pauses while a call rings or runs, and plays again
+    // after it (App > Behaviour; the author's ask, 11-20)
+    property alias pauseMusicInCalls: look.pauseMusicInCalls
     // the message menu's entries in order, "more" the line before those on
     // its More… page; "" the default (menu-order.js, App > Behaviour)
     property alias messageMenuOrder: look.messageMenuOrder
@@ -126,6 +129,7 @@ QtObject {
         property bool gifLoop: false
         property bool hideChanges: false
         property bool forceCallUi: true
+        property bool pauseMusicInCalls: true
         property string messageMenuOrder: ""
         property string sendKey: ""
         property string lastTabKind: "rooms"

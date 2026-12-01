@@ -28,7 +28,7 @@ def run(expr):
 
 
 DEFAULTS = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "more",
-            "quote", "select", "link", "forward", "emoji", "source", "pin", "report", "remove"]
+            "quote", "select", "link", "forward", "emoji", "makeemoji", "source", "pin", "report", "remove"]
 
 
 def test_default_is_todays_menu():
@@ -55,8 +55,8 @@ def split(rows, room, order="parse('')"):
 
 
 def test_split_by_the_line_and_skips_what_the_message_has_not():
-    # someone else's text, not edited: no Edit, no Edit history, no Save, not a poll; nothing takes their place
-    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "endpoll", "save", "remove")}
+    # someone else's text, not edited: no Edit, no Edit history, no Save, not a poll, no picture; nothing takes their place
+    rows = {k: 1 for k in DEFAULTS if k not in ("edit", "history", "endpoll", "save", "remove", "makeemoji")}
     got = split(rows, 3)
     assert got["direct"] == ["reply", "thread", "copy"]
     assert got["more"] == ["quote", "select", "link", "forward", "emoji", "source", "pin", "report"]

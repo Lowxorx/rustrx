@@ -405,12 +405,8 @@ Page {
         }
         onTyping: if (roomId === page.roomId) page.typingNames = names
         onImagePacks: if (roomId === page.roomId) page.packs = packs
-        onEmoteAdded: {
-            //: %1 the shortcode a custom emoji got in the user's own pack
-            //% "Added :%1: to your emoji"
-            Notices.show(qsTrId("rustrx-no-emote-added").arg(shortcode), Notice.Short)
-            rustrx.command({ cmd: "image_packs", room_id: page.roomId })
-        }
+        // (its notice is the app's, harbour-rustrx.qml: one may come from Settings)
+        onEmoteAdded: rustrx.command({ cmd: "image_packs", room_id: page.roomId })
     }
 
     // the room's picture beside its name in the header, kept current with

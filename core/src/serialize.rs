@@ -298,11 +298,14 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
             })
             .collect()
     };
-    let children = if room.is_space() {
-        state_keys(room.get_state_events(StateEventType::SpaceChild).await.unwrap_or_default()).len()
+    // a space's rooms by id: the room list's filter by space follows them
+    // down through the subspaces (RoomLists::spaceKeys)
+    let child_ids = if room.is_space() {
+        state_keys(room.get_state_events(StateEventType::SpaceChild).await.unwrap_or_default())
     } else {
-        0
+        Vec::new()
     };
+    let children = child_ids.len();
     let parents = state_keys(room.get_state_events(StateEventType::SpaceParent).await.unwrap_or_default());
     // who sent an invitation: their name, else their id; and whether we
     // share a room with them (a stranger's invitation can stay quiet)
@@ -382,6 +385,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "can_manage_children": can_children,
         // a space's rooms (its children), and the spaces a room says it is in
         "children": children,
+        "child_ids": child_ids,
         "parents": parents,
     })
 }

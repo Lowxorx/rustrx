@@ -167,6 +167,7 @@ impl Core {
             FetchEmote { mxc } => self.fetch_emote(&mxc).await,
             ImagePacks { room_id } => self.image_packs(&room_id).await,
             AddUserEmote { shortcode, mxc } => self.add_user_emote(&shortcode, &mxc).await,
+            AddUserEmoteFile { shortcode, path, w, h } => self.add_user_emote_file(&shortcode, &path, w, h).await,
 
             // --- rooms (rooms.rs, spaces.rs) ---
             GetNotificationMode { room_id } => self.notification_mode(&room_id).await,

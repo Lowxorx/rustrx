@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 import Sailfish.Share 1.0
 import "../../components"
 
@@ -260,6 +261,32 @@ SilicaFlickable {
                 rustrx.command({ cmd: "set_display_name", name: text.trim() })
                 settings.displayName = text.trim()
                 focus = false
+            }
+        }
+
+        // a picture from the gallery as a custom emoji of one's own
+        // (promised to dodoradio; from a chat's picture: its menu): the
+        // picker, then the crop and the name (app.makeEmoji)
+        LinkRow {
+            //: opens the gallery to make a custom emoji from a picture
+            //% "Make custom emoji"
+            text: qsTrId("rustrx-me-make-emoji")
+            onClicked: pageStack.push(emojiPicker)
+        }
+        Component {
+            id: emojiPicker
+            ImagePickerPage {
+                id: picker
+                //: the gallery's title when picking a picture for a custom emoji
+                //% "Picture for the emoji"
+                title: qsTrId("rustrx-he-emoji-picture")
+                // the picker stays under the crop (as the system's avatar
+                // picker has it); the end goes back past it
+                function _customSelectionHandler(model, index, selected) {
+                    model.updateSelected(index, selected)
+                    var p = model.get(index)
+                    app.makeEmoji(p.filePath || p.url, pageStack.previousPage(picker), null)
+                }
             }
         }
 

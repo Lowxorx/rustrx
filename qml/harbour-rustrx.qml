@@ -364,6 +364,29 @@ ApplicationWindow {
         onActiveChanged: if (!active) rustrx.setCallNear(false)
     }
     property string lastVoipState: "idle"
+
+    // "Pause music during calls" (App > Behaviour, the author's ask): other
+    // apps' players pause while a call rings (as the phone app and Element
+    // do) or runs, and play again after it (src/OtherPlayers). A ring that
+    // makes no sound (a room whose ring is off) pauses nothing. Element
+    // Call pages count from their making (with the notice before the call)
+    // to their end; the end waits a moment, so answering a ring, which
+    // ends the ring before the call page comes, does not play the music
+    // between the two.
+    property int elementCallPages: 0
+    readonly property bool elementRinging: {
+        var r = service.ringing
+        for (var id in r) if (r[id].ring && r[id].eventId !== "" && !r[id].quiet) return true
+        return false
+    }
+    readonly property bool callSounding: (rustrx.voip.state !== "idle" && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet))
+                                         || elementRinging || elementCallPages > 0
+    readonly property bool holdMusic: cfg.pauseMusicInCalls && callSounding
+    onHoldMusicChanged: {
+        if (holdMusic) { musicBack.stop(); rustrx.holdOtherPlayers(true) }
+        else musicBack.restart()
+    }
+    Timer { id: musicBack; interval: Tunables.musicBackDelayMs; onTriggered: rustrx.holdOtherPlayers(false) }
     Timer { id: voipRetry; interval: Tunables.retryIntervalMs; onTriggered: if (rustrx.voip.state !== "idle") app.showVoip() }
     Connections {
         target: rustrx.voip
@@ -1068,6 +1091,61 @@ ApplicationWindow {
                 app.verifyNoticeDone = false
                 verifyNotice.restart()
             }
+        }
+    }
+
+    // A picture made into a custom emoji (promised to dodoradio): the
+    // system's square crop (pages/EmojiCropDialog, Sailfish.Gallery), then
+    // its name (NewEmojiDialog); where the Gallery module is missing, the
+    // name only, and the middle square is taken. Both end back on `back`;
+    // `replacing`, the More… page it came from, goes (as MessageActions'
+    // pages do). The dialogs are made here, not by the stack (the crop
+    // writes its file after it left the screen, the stack would destroy
+    // it first), held by emojiFlow (no visual parent: nothing shows before
+    // it is pushed), and destroyed once both are out of the stack and the
+    // crop is done.
+    property Component _emojiCrop
+    QtObject { id: emojiFlow }
+    function makeEmoji(path, back, replacing) {
+        var file = String(path).indexOf("file://") === 0 ? String(path).slice(7) : String(path)
+        if (!_emojiCrop) _emojiCrop = Qt.createComponent(Qt.resolvedUrl("pages/EmojiCropDialog.qml"))
+        var naming = Qt.createComponent(Qt.resolvedUrl("pages/NewEmojiDialog.qml"))
+        var props = { path: file, acceptDestination: back, acceptDestinationAction: PageStackAction.Pop }
+        var crop = null
+        if (_emojiCrop.status !== Component.Ready) {
+            console.log("emoji: no crop dialog, the middle square:", _emojiCrop.errorString())
+        } else {
+            props.path = rustrx.emojiCropPath()
+            props.ready = false
+        }
+        var named = naming.createObject(emojiFlow, props)
+        if (_emojiCrop.status === Component.Ready) {
+            crop = _emojiCrop.createObject(emojiFlow, { source: "file://" + file.split("/").map(encodeURIComponent).join("/"), target: props.path, acceptDestination: named })
+            crop.edited.connect(function () { named.ready = true })
+            // failed: the crop view said so in its own notification
+            crop.finished.connect(function () { if (!crop.editSuccessful && crop.editInProgress === false && !named.ready) named.cropFailed = true })
+        }
+        var inStack = function (page) { return !!page && !!pageStack.find(function (p) { return p === page }) }
+        var gone = false
+        var cleanUp = function () {
+            if (gone || inStack(named) || inStack(crop)) return
+            if (crop && crop.editInProgress) { crop.finished.connect(cleanUp); return }
+            gone = true
+            named.destroy()
+            if (crop) crop.destroy()
+        }
+        named.statusChanged.connect(function () { if (named.status === PageStatus.Inactive) cleanUp() })
+        if (crop) crop.statusChanged.connect(function () { if (crop.status === PageStatus.Inactive) cleanUp() })
+        var first = crop || named
+        if (replacing) pageStack.replace(first)
+        else pageStack.animatorPush(first)
+    }
+    Connections {
+        target: rustrx
+        onEmoteAdded: {
+            //: %1 the shortcode a custom emoji got in the user's own pack
+            //% "Added :%1: to your emoji"
+            Notices.show(qsTrId("rustrx-no-emote-added").arg(shortcode), Notice.Short)
         }
     }
 

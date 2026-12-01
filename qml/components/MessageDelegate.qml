@@ -113,6 +113,8 @@ ListItem {
         var emotes = sent ? emoteList() : []
         // the body is the caption where there is one (the core's caption())
         var hasCaption = !!(model.caption && model.caption.length)
+        var picture = !failed && (msgType === "image" || msgType === "sticker") && !notPicture
+                      ? String(model.media_path || model.thumb_path || "") : ""
         var info = {
             roomId: roomId, roomName: roomName, eventId: msg.eventId, rowId: model.id || "",
             sender: model.sender_name || model.sender || "", body: body,
@@ -121,6 +123,9 @@ ListItem {
             msgType: msgType, filename: model.filename || "",
             thumb: notPicture ? "" : model.thumb_path || (msgType === "image" ? (model.media_path || "") : ""),
             emotes: emotes,
+            // the picture on this phone, for Make custom emoji: the whole
+            // one where it was opened, else its thumbnail
+            picturePath: picture,
             removeOther: !own,
             pinned: app.roomPinned(roomId).indexOf(msg.eventId) >= 0,
             rows: {
@@ -142,6 +147,7 @@ ListItem {
                 link: link ? 1 : 0,
                 forward: link ? 1 : 0,
                 emoji: emotes.length,
+                makeemoji: picture.length > 0 ? 1 : 0,
                 source: sent ? 1 : 0,
                 pin: link && may.pin === true ? 1 : 0,
                 report: link && !own ? 1 : 0,

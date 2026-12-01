@@ -476,6 +476,20 @@ SilicaFlickable {
             onClicked: app.settings.forceCallUi = !app.settings.forceCallUi
         }
 
+        // other apps' music pauses while a call rings or runs (the
+        // author's ask, 11-20; harbour-rustrx.qml holdMusic)
+        TextSwitch {
+            //: settings switch: other apps' music pauses during a call
+            //% "Pause music during calls"
+            text: qsTrId("rustrx-la-pause-music")
+            //: under the switch Pause music during calls
+            //% "Music and other players pause while a call rings or runs, and play again after it. Only what Rustrx paused plays again."
+            description: qsTrId("rustrx-la-pause-music-hint")
+            checked: app.settings.pauseMusicInCalls
+            automaticCheck: false
+            onClicked: app.settings.pauseMusicInCalls = !app.settings.pauseMusicInCalls
+        }
+
         // a hardware keyboard (the Pro¹-X slider): which key sends; off keeps
         // Enter a new line (src/ComposerKeys.h)
         ChoiceBox {

@@ -44,13 +44,18 @@ WebViewPage {
     allowedOrientations: Orientation.Portrait
 
     Component.onCompleted: {
+        // other players pause from here to the page's end (harbour-rustrx.qml holdMusic)
+        app.elementCallPages++
         // per-participant encryption needs RTCRtpScriptTransform; Gecko 115 has it behind a pref
         WebEngineSettings.setPreference("media.peerconnection.scripttransform.enabled", true)
         // a call plays the others' audio without a tap first
         WebEngineSettings.setPreference("media.autoplay.default", 0)
         WebEngineSettings.setPreference("media.autoplay.blocking_policy", 0)
     }
-    Component.onDestruction: rustrx.command({ cmd: "call_end" })
+    Component.onDestruction: {
+        app.elementCallPages--
+        rustrx.command({ cmd: "call_end" })
+    }
 
     // Element Call's requests for the client itself rather than the Matrix
     // side (Element X answers them in its UI): answered here, the SDK's

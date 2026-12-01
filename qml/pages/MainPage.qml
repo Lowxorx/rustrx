@@ -364,9 +364,19 @@ Page {
                     // as much smaller as their titles are
                     readonly property real scale_: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) / Theme.fontSizeLarge : 1
                     Column {
+                        id: filterBars
                         anchors.centerIn: parent
                         // half again as tall and wide as at first, the bars as thin
                         spacing: Math.round(Theme.paddingSmall * 1.1 * filterButton.scale_)
+                        // blinks while the menu is out, a hint that a tap here closes
+                        // it (the author's wish, 11-16); only while it is seen
+                        SequentialAnimation on opacity {
+                            running: page.sortOpen && page.status === PageStatus.Active && Qt.application.active
+                            loops: Animation.Infinite
+                            NumberAnimation { to: Tunables.filterBlinkLow; duration: Tunables.filterBlinkMs; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: Tunables.filterBlinkMs; easing.type: Easing.InOutSine }
+                            onRunningChanged: if (!running) filterBars.opacity = 1
+                        }
                         Repeater {
                             model: 3
                             Rectangle {
@@ -376,7 +386,8 @@ Page {
                                 radius: height / 2
                                 color: filterButton.pressed || page.sortOpen
                                        ? Theme.highlightColor
-                                       : rustrx.sortOrder !== "activity" || page.filterLocked || rustrx.hideMuted ? Theme.secondaryHighlightColor
+                                       : rustrx.sortOrder !== "activity" || page.filterLocked || rustrx.hideMuted
+                                         || rustrx.spaceFilter.length > 0 ? Theme.secondaryHighlightColor
                                                                           : Theme.secondaryColor
                             }
                         }
@@ -567,6 +578,53 @@ Page {
                         }
                         Separator {
                             visible: page.shownMenu === "sort" && !page.searching
+                            x: Theme.horizontalPageMargin
+                            width: page.width - 2 * x
+                            color: Theme.secondaryColor
+                            horizontalAlignment: Qt.AlignRight
+                        }
+                        // the filter by space (the author's wish, 11-10): its own page
+                        // lists the joined spaces; the row names the one chosen, its
+                        // cross ends the filter. Not on the Spaces tab, which it
+                        // leaves alone.
+                        BackgroundItem {
+                            id: spaceRow
+                            readonly property bool on: rustrx.spaceFilter.length > 0
+                            visible: page.shownMenu === "sort" && !page.searching && rustrx.currentTab !== "spaces"
+                                     && (on || rustrx.spaces.count > 0)
+                            width: page.width
+                            height: visible ? Theme.itemSizeSmall : 0
+                            onClicked: pageStack.push(Qt.resolvedUrl("SpaceFilterPage.qml"))
+                            Label {
+                                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: spaceMark.left; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                                horizontalAlignment: Text.AlignRight
+                                truncationMode: TruncationMode.Fade
+                                //: filter menu: opens the list of spaces to filter the rooms by
+                                //% "Filter by space"
+                                text: spaceRow.on ? rustrx.spaceFilterName : qsTrId("rustrx-me-space-filter")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: spaceRow.on || spaceRow.highlighted ? Theme.highlightColor : Theme.primaryColor
+                            }
+                            // off: an arrow, as a line that opens a page; on: the
+                            // cross that ends the filter, as the kept search's
+                            Image {
+                                id: spaceMark
+                                visible: !spaceRow.on
+                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                                source: "image://theme/icon-m-right?" + Theme.secondaryColor
+                                sourceSize.width: Theme.iconSizeSmall
+                                sourceSize.height: Theme.iconSizeSmall
+                                opacity: Theme.opacityLow
+                            }
+                            IconButton {
+                                visible: spaceRow.on
+                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                                icon.source: "image://theme/icon-m-clear"
+                                onClicked: rustrx.spaceFilter = ""
+                            }
+                        }
+                        Separator {
+                            visible: spaceRow.visible
                             x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
                             color: Theme.secondaryColor
@@ -817,11 +875,15 @@ Page {
                           //: %1 the search text
                           //% "No rooms match “%1”"
                           ? qsTrId("rustrx-la-no-match").arg(rustrx.roomFilter)
+                          : rustrx.spaceFilter.length && !isSpaces
+                          //: the room list filtered by a space, nothing in this tab; %1 the space
+                          //% "Nothing here from %1"
+                          ? qsTrId("rustrx-la-no-space-match").arg(rustrx.spaceFilterName)
                           : rustrx.syncState === "running" || rustrx.syncState === "idle"
                           //% "Nothing here yet"
                           ? qsTrId("rustrx-la-empty")
                           : qsTrId("rustrx-la-cover-offline")
-                    hintText: rustrx.roomFilter.length ? ""
+                    hintText: rustrx.roomFilter.length || (rustrx.spaceFilter.length && !isSpaces) ? ""
                               : !(rustrx.syncState === "running" || rustrx.syncState === "idle")
                               //% "Rustrx connects again by itself once the network is back."
                               ? qsTrId("rustrx-la-offline-hint")

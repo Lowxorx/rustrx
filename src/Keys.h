@@ -220,6 +220,12 @@ static const int kRegisterTimeoutMs = 10000;
 // avatars: the longest side, JPEG quality (a transparent one goes as PNG)
 static const int kAvatarMaxEdge = 512;
 static const int kAvatarJpegQuality = 90;
+// a picture made into a custom emoji: square, this many pixels a side at
+// most, PNG, or JPEG of this quality when the PNG is larger than the core's
+// emoji limit (256 KiB, consts.rs EMOTE_MAX_BYTES)
+static const int kEmojiEdge = 256;
+static const int kEmojiJpegQuality = 90;
+static const int kEmojiMaxBytes = 256 * 1024;
 // pictures sent with "downscale images" on: the longest side, JPEG quality
 static const int kUploadMaxEdge = 2048;
 static const int kUploadJpegQuality = 88;

@@ -35,6 +35,7 @@ SOURCES += src/main.cpp \
     src/FrameStats.cpp \
     src/KeyboardSlide.cpp \
     src/CallState.cpp \
+    src/OtherPlayers.cpp \
     src/Voip.cpp \
     src/CallRoute.cpp \
     src/PrivateSettings.cpp
@@ -44,6 +45,7 @@ HEADERS += src/Rustrx.h \
     src/QuitSignals.h \
     src/Handover.h \
     src/Media.h \
+    src/EmojiPicture.h \
     src/Keys.h \
     src/ShareAdaptor.h \
     src/RoomLists.h \
@@ -57,6 +59,7 @@ HEADERS += src/Rustrx.h \
     src/ComposerKeys.h \
     src/KeyboardSlide.h \
     src/CallState.h \
+    src/OtherPlayers.h \
     src/Voip.h \
     src/AecFrames.h \
     src/CallKeepAlive.h \

@@ -780,6 +780,90 @@ private slots:
         QCOMPARE(heard.size(), 2);
         QTRY_COMPARE_WITH_TIMEOUT(heard.size(), 3, Keys::kNotifyLatestWaitMs + 1000);
     }
+
+    // The filter by space (the author's wish 11-10, as Element's): a
+    // space's rooms show, and its subspaces' all the way down, found by the
+    // space's children or by a subspace naming it as parent; invitations
+    // still show; a loop of spaces ends. Planted-bugs: follow the children
+    // one level only; take no parent edges; drop the invited exception.
+    void spaceFilterFollowsSubspaces()
+    {
+        Lists l(dir("spaces"), { QString(), QVariant(), QVariant() });
+        const QVariantList rooms {
+            room("!top", { { "is_space", true }, { "child_ids", QStringList({ "!a", "!sub" }) } }),
+            room("!sub", { { "is_space", true }, { "child_ids", QStringList({ "!b", "!top" }) } }),
+            room("!claims", { { "is_space", true }, { "parents", QStringList({ "!sub" }) }, { "child_ids", QStringList({ "!c" }) } }),
+            room("!other", { { "is_space", true }, { "child_ids", QStringList({ "!d" }) } }),
+            room("!a"), room("!b"), room("!c"), room("!d"), room("!loose"),
+            room("!inv", { { "state", "invited" } }),
+        };
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b", "!c", "!d", "!loose" }));
+        int told = 0;
+        QObject::connect(l.lists.get(), &RoomLists::spaceFilterChanged, [&]() { ++told; });
+        l.lists->setSpaceFilter("!top");
+        QCOMPARE(told, 1);
+        QCOMPARE(l.lists->spaceFilterName(), QStringLiteral("!top"));
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b", "!c" }));
+        // the Spaces tab is not filtered
+        QCOMPARE(l.lists->spaces()->rowCount(), 4);
+        l.lists->setSpaceFilter("!other");
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!d" }));
+        // a room added to the space shows at the next update
+        QVariantList more = rooms;
+        more[3] = room("!other", { { "is_space", true }, { "child_ids", QStringList({ "!d", "!loose" }) } });
+        QCOMPARE(l.all(more), QStringList({ "!inv", "!d", "!loose" }));
+        // off again: everything
+        l.lists->setSpaceFilter(QString());
+        QCOMPARE(l.all(more), QStringList({ "!inv", "!a", "!b", "!c", "!d", "!loose" }));
+        // an unknown key is no filter
+        l.lists->setSpaceFilter("!nope");
+        QCOMPARE(l.lists->spaceFilter(), QString());
+    }
+
+    // The space chosen goes (left): the filter ends and says so; logged
+    // out, too. Planted-bug: keep m_spaceFilter when its row is gone.
+    void spaceFilterEndsWithItsSpace()
+    {
+        Lists l(dir("spacegone"), { QString(), QVariant(), QVariant() });
+        const QVariantList rooms {
+            room("!s", { { "is_space", true }, { "child_ids", QStringList({ "!a" }) } }),
+            room("!a"), room("!b"),
+        };
+        l.all(rooms);
+        l.lists->setSpaceFilter("!s");
+        QCOMPARE(l.all(rooms), QStringList({ "!a" }));
+        int told = 0;
+        QObject::connect(l.lists.get(), &RoomLists::spaceFilterChanged, [&]() { ++told; });
+        QCOMPARE(l.all({ room("!a"), room("!b") }), QStringList({ "!a", "!b" }));
+        QCOMPARE(l.lists->spaceFilter(), QString());
+        QCOMPARE(told, 1);
+        l.all(rooms);
+        l.lists->setSpaceFilter("!s");
+        l.lists->clear();
+        QCOMPARE(l.lists->spaceFilter(), QString());
+    }
+
+    // The merged view keys rows by account: a space of one account filters
+    // that account's rows only, though another shares the room id.
+    // Planted-bug: match by room id instead of the row key.
+    void spaceFilterInTheMergedView()
+    {
+        const QVariantList first {
+            room("!s", { { "is_space", true }, { "child_ids", QStringList({ "!shared" }) } }),
+            room("!shared", { { "ts", 5 } }),
+        };
+        const QVariantList second { room("!shared", { { "ts", 4 } }), room("!x", { { "ts", 3 } }) };
+        Lists l(dir("mergedspace"), { QString(), QVariant(), QVariant() });
+        l.lists->setDisplayOnly(true);
+        const QVariantList merged = RoomLists::mergeAccounts({ { 0, first }, { 1, second } });
+        l.lists->setRooms(merged);
+        l.lists->setSpaceFilter("0/!s");
+        RoomModel *m = l.lists->all();
+        QStringList uids;
+        for (int i = 0; i < m->rowCount(); ++i)
+            uids << m->get(i).value("uid").toString();
+        QCOMPARE(uids, QStringList({ "0/!shared" }));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRoomSort)

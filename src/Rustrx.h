@@ -38,6 +38,7 @@ class UnifiedPush;
 class Voip;
 class CallRoute;
 class CallState;
+class OtherPlayers;
 class QTimer;
 
 // One account: its core (librustrx's number for it), its folder and the
@@ -221,6 +222,10 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool callsRelayOnly READ callsRelayOnly WRITE setCallsRelayOnly NOTIFY settingsChanged)
     // the lists show only rooms whose name or address contains this (not kept)
     Q_PROPERTY(QString roomFilter READ roomFilter WRITE setRoomFilter NOTIFY roomFilterChanged)
+    // the filter by space: a space's row key from the spaces list (uid or
+    // room_id), "" for none; its name for the menu (RoomLists)
+    Q_PROPERTY(QString spaceFilter READ spaceFilter WRITE setSpaceFilter NOTIFY roomFilterChanged)
+    Q_PROPERTY(QString spaceFilterName READ spaceFilterName NOTIFY roomFilterChanged)
     // notifications with the app closed: a stand-in, started with the session
     // and when the app is closed, wakes every few minutes
     Q_PROPERTY(bool background READ background WRITE setBackground NOTIFY settingsChanged)
@@ -302,6 +307,9 @@ public:
     bool storeKeyLost() const { return m_storeKeyLost; }
     // the proximity sensor during a call (see CallState)
     Q_INVOKABLE void setCallNear(bool near);
+    // other apps' music paused while a call rings or runs, and played
+    // again after it (OtherPlayers; the app's window only)
+    Q_INVOKABLE void holdOtherPlayers(bool on);
     QString verificationState() const { return m_cur->verificationState; }
     QString recoveryState() const { return m_cur->recoveryState; }
     QString storeState() const { return m_cur->storeState; }
@@ -350,6 +358,9 @@ public:
     Q_INVOKABLE int clearLog();
     QString roomFilter() const;
     void setRoomFilter(const QString &text);
+    QString spaceFilter() const;
+    void setSpaceFilter(const QString &key);
+    QString spaceFilterName() const;
     bool background() const;
     void setBackground(bool on);
     bool standIn() const { return m_handover.standIn(); }
@@ -454,6 +465,10 @@ public:
     Q_INVOKABLE void setOwnAvatar(const QString &path);
     // a picture from the phone as one's picture in one room only
     Q_INVOKABLE void setOwnRoomAvatar(const QString &roomId, const QString &path);
+    // a picture (a chat's, or the gallery's, cropped square) as a custom
+    // emoji in one's own pack; where the crop dialog writes its square
+    Q_INVOKABLE void addEmojiFrom(const QString &path, const QString &shortcode);
+    Q_INVOKABLE QString emojiCropPath() const;
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
@@ -815,6 +830,7 @@ private:
     Voip *m_voip;
     CallRoute *m_callRoute;
     CallState *m_callState;
+    OtherPlayers *m_otherPlayers;
     // sending files and pictures, avatars, media downloads, emote pictures
     Media *m_media;
     TimelineModel *m_timeline;

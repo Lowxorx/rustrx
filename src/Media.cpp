@@ -16,6 +16,7 @@
  */
 #include "Media.h"
 #include "Blurhash.h"
+#include "EmojiPicture.h"
 #include "Exif.h"
 #include "Keys.h"
 #include "Mp4.h"
@@ -32,6 +33,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QRunnable>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -226,6 +228,37 @@ void Media::setOwnRoomAvatar(const QString &roomId, const QString &path)
     const QString out = prepareAvatar(path, QStringLiteral("set_own_room_avatar"), nullptr);
     if (!out.isEmpty())
         emit command({{"cmd", "set_own_room_avatar"}, {"room_id", roomId}, {"path", out}});
+}
+
+void Media::addEmojiFrom(const QString &path, const QString &shortcode)
+{
+    const QString cmd = QStringLiteral("add_user_emote_file");
+    const QString local = localPath(path);
+    QImageReader reader(local);
+    reader.setAutoTransform(true);
+    const QImage image = EmojiPicture::square(reader.read());
+    // the crop dialog's file has done its work
+    if (QFileInfo(local).absolutePath() == outgoingDir() && QFileInfo(local).fileName().startsWith(QLatin1String("emoji-crop-")))
+        QFile::remove(local);
+    if (image.isNull()) {
+        emit errorOccurred(cmd, reader.errorString());
+        return;
+    }
+    QString suffix;
+    const QByteArray bytes = EmojiPicture::encode(image, &suffix);
+    const QString out = outgoingDir() + "/emoji-" + QString::number(QDateTime::currentMSecsSinceEpoch()) + "." + suffix;
+    QSaveFile file(out);
+    if (bytes.isEmpty() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        emit errorOccurred(cmd, QStringLiteral("cannot write ") + out);
+        return;
+    }
+    emit command({ { "cmd", "add_user_emote_file" }, { "shortcode", shortcode }, { "path", out },
+                   { "w", image.width() }, { "h", image.height() } });
+}
+
+QString Media::emojiCropPath() const
+{
+    return outgoingDir() + "/emoji-crop-" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".png";
 }
 
 // prepared files the core has long read: away, before they pile up; those

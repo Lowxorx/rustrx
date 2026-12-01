@@ -70,6 +70,66 @@ void RoomLists::setRoomFilter(const QString &text)
     distributeRooms();
 }
 
+QString RoomLists::spaceFilterName() const
+{
+    return m_rows.value(m_spaceFilter).name;
+}
+
+void RoomLists::setSpaceFilter(const QString &key)
+{
+    if (key == m_spaceFilter)
+        return;
+    m_spaceFilter = m_rows.contains(key) ? key : QString();
+    m_spaceKeys = currentSpaceKeys();
+    emit spaceFilterChanged();
+    distributeRooms();
+}
+
+QSet<QString> RoomLists::spaceKeys(const QString &space, const QHash<QString, QVariantMap> &spaces)
+{
+    // the edges, by row key: a space to its children, and a parent to a
+    // joined space that names it (as the SDK's space graph has them; a
+    // room's own claim of a parent is not taken). A key ends in the room
+    // id: what goes before it (the merged view's account) goes before the
+    // ids it names too.
+    QHash<QString, QStringList> below;
+    for (auto it = spaces.constBegin(); it != spaces.constEnd(); ++it) {
+        const QString id = it.value().value(QStringLiteral("room_id")).toString();
+        const QString prefix = it.key().left(it.key().size() - id.size());
+        for (const QVariant &c : it.value().value(QStringLiteral("child_ids")).toList())
+            below[it.key()].append(prefix + c.toString());
+        for (const QVariant &p : it.value().value(QStringLiteral("parents")).toList()) {
+            const QString parent = prefix + p.toString();
+            if (spaces.contains(parent))
+                below[parent].append(it.key());
+        }
+    }
+    // down from the space; each key once, so a loop ends
+    QSet<QString> out;
+    QVector<QString> todo{ space };
+    while (!todo.isEmpty()) {
+        const QString k = todo.takeLast();
+        for (const QString &c : below.value(k)) {
+            if (c == space || out.contains(c))
+                continue;
+            out.insert(c);
+            todo.append(c);
+        }
+    }
+    return out;
+}
+
+QSet<QString> RoomLists::currentSpaceKeys() const
+{
+    if (m_spaceFilter.isEmpty())
+        return QSet<QString>();
+    QHash<QString, QVariantMap> spaces;
+    for (auto it = m_rows.constBegin(); it != m_rows.constEnd(); ++it)
+        if (it->space && !it->invited)
+            spaces.insert(it.key(), it->row.toMap());
+    return spaceKeys(m_spaceFilter, spaces);
+}
+
 QVariant RoomLists::tabValue(const QString &kind, const QString &key, const QVariant &fallback) const
 {
     const QString own = QString::fromLatin1(Keys::kTabs) + QLatin1Char('/') + kind + QLatin1Char('/') + key;
@@ -198,6 +258,12 @@ void RoomLists::readRow(Row &r) const
     // contains it (the unread counts still count every room)
     r.shown = m_roomFilter.isEmpty() || r.name.contains(m_roomFilter, Qt::CaseInsensitive)
             || m.value(QStringLiteral("alias")).toString().contains(m_roomFilter, Qt::CaseInsensitive);
+    // the filter by space (its row keys: the uid in the merged view);
+    // invitations always show, as with "Hide muted"
+    if (r.shown && !m_spaceFilter.isEmpty() && !r.invited) {
+        const QString uid = m.value(QStringLiteral("uid")).toString();
+        r.shown = m_spaceKeys.contains(uid.isEmpty() ? r.id : uid);
+    }
 }
 
 uint RoomLists::tabsOf(const Row &r) const
@@ -506,7 +572,32 @@ void RoomLists::takeRows(const QVariantList &kept, const QVector<QString> &keys,
     m_lastKeys = keys;
     for (int i = 0; i < touched.size(); ++i)
         readRow(m_rows[touched.at(i)]);
-    m_lastFull = full || !inOrder || !m_placed || touched.size() + gone.size() > touchedMax(keys.size());
+    // the filter's space: gone (left), the filter ends; a space that came,
+    // went or changed may change its rooms, and then every row is read anew
+    // (the touched ones were read with the keys before)
+    bool spacesMoved = false;
+    if (!m_spaceFilter.isEmpty()) {
+        if (!m_rows.contains(m_spaceFilter)) {
+            m_spaceFilter.clear();
+            m_spaceKeys.clear();
+            spacesMoved = true;
+            m_pendingSignals.append([this]() { emit spaceFilterChanged(); });
+        } else {
+            bool spaceTouched = false;
+            for (const Row &r : gone)
+                spaceTouched = spaceTouched || r.space;
+            for (int i = 0; i < touched.size() && !spaceTouched; ++i)
+                spaceTouched = old.at(i).space || m_rows.value(touched.at(i)).space;
+            if (spaceTouched) {
+                const QSet<QString> now = currentSpaceKeys();
+                if (now != m_spaceKeys) {
+                    m_spaceKeys = now;
+                    spacesMoved = true;
+                }
+            }
+        }
+    }
+    m_lastFull = full || !inOrder || !m_placed || spacesMoved || touched.size() + gone.size() > touchedMax(keys.size());
     if (m_lastFull)
         distributeRooms();
     else if (!touched.isEmpty() || !gone.isEmpty())
@@ -912,6 +1003,11 @@ void RoomLists::clear()
     m_all->setRooms({});
     m_targets->setRooms({});
     m_spaces->setRooms({});
+    if (!m_spaceFilter.isEmpty()) {
+        m_spaceFilter.clear();
+        m_spaceKeys.clear();
+        emit spaceFilterChanged();
+    }
     m_knocks.clear();
     m_knocksNotified.clear();
     emit knockRequestsChanged();

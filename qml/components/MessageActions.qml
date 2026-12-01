@@ -73,6 +73,10 @@ QtObject {
             //: order page: the entries that add a message's custom emoji to one's own
             //% "Add custom emoji"
             return qsTrId("rustrx-la-order-emoji")
+        case "makeemoji":
+            //: a picture's menu: makes a custom emoji of it (cropped square, named)
+            //% "Make custom emoji"
+            return qsTrId("rustrx-me-make-emoji")
         case "source":
             //% "View source"
             return qsTrId("rustrx-me-view-source")
@@ -142,6 +146,11 @@ QtObject {
         case "emoji":
             core.command({ cmd: "add_user_emote", shortcode: emote.shortcode || "emoji", mxc: emote.mxc })
             done(from)
+            break
+        // the picture's square as a custom emoji of one's own: the crop,
+        // then its name (app.makeEmoji); back to the chat after
+        case "makeemoji":
+            app.makeEmoji(info.picturePath, from ? pageStack.previousPage(from) : pageStack.currentPage, from)
             break
         case "history":
             core.command({ cmd: "edit_history", room_id: info.roomId, event_id: info.eventId })

@@ -182,6 +182,10 @@ pub(crate) enum Command {
     ImagePacks { room_id: String },
     /// A custom emoji into the user's own pack. Answered by "emote_added".
     AddUserEmote { shortcode: String, mxc: String },
+    /// A picture (prepared: a square PNG or JPEG in the outgoing folder)
+    /// uploaded and put into the user's own pack under the shortcode.
+    /// Answered by "emote_added".
+    AddUserEmoteFile { shortcode: String, path: String, w: Option<u32>, h: Option<u32> },
 
     // --- rooms ---
     GetNotificationMode { room_id: String },
@@ -458,7 +462,7 @@ mod tests {
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
         "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_media",
-        "fetch_emote", "image_packs", "add_user_emote",
+        "fetch_emote", "image_packs", "add_user_emote", "add_user_emote_file",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
@@ -482,7 +486,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 202;
+    const REQUIRED_FIELDS: usize = 204;
 
 
     /// The names serde knows, from its own error for an unknown tag

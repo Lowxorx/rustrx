@@ -75,6 +75,16 @@ public:
     void setHideMuted(bool on);
     QString roomFilter() const { return m_roomFilter; }
     void setRoomFilter(const QString &text);
+    // the filter by space: a joined space's row key (its id, its uid in
+    // the merged view), "" for none. Its rooms show and those of its
+    // subspaces, all the way down, and invitations; the Spaces tab and the
+    // unread counts are not filtered. A space that goes ends the filter.
+    QString spaceFilter() const { return m_spaceFilter; }
+    QString spaceFilterName() const;
+    void setSpaceFilter(const QString &key);
+    // the row keys under a space: its children (`child_ids`) and the
+    // spaces that name it as their parent, through every subspace joined
+    static QSet<QString> spaceKeys(const QString &space, const QHash<QString, QVariantMap> &spaces);
 
     // the whole list at once (the merged view, tests): rows equal to the
     // last ones are kept as those; full: every tab sorted again, else only
@@ -132,6 +142,7 @@ public:
 signals:
     void settingsChanged();
     void roomFilterChanged();
+    void spaceFilterChanged();
     void unreadChanged();
     void knockRequestsChanged();
     void newKnock(const QString &roomId, const QString &roomName, bool isSpace,
@@ -225,6 +236,10 @@ private:
     // the share targets, made and sorted only when read while no view shows them
     mutable bool m_targetsDirty = false;
     QString m_roomFilter;
+    QString m_spaceFilter;
+    QSet<QString> m_spaceKeys;
+    // spaceKeys of the filter's space over the rows as they are now
+    QSet<QString> currentSpaceKeys() const;
     QString m_currentTab = QStringLiteral("rooms");
     // the tabs' settings as read (QSettings per room update was a file
     // check each time); filled on first use, changed in setTabValue

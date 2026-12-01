@@ -30,6 +30,7 @@
 #include "Voip.h"
 #include "CallRoute.h"
 #include "CallState.h"
+#include "OtherPlayers.h"
 #include "Keys.h"
 #include "Perf.h"
 #include "RoundAvatar.h"
@@ -179,6 +180,12 @@ void Rustrx::setCallNear(bool near)
         m_callState->setNear(near);
 }
 
+void Rustrx::holdOtherPlayers(bool on)
+{
+    if (!m_handover.standIn() && !m_handover.pushWake())
+        m_otherPlayers->hold(on);
+}
+
 void Rustrx::retryRestore()
 {
     retryRestoreWith(0);
@@ -269,6 +276,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // only (the stand-in and a push-woken process ring through their
     // notification)
     m_callState = new CallState(this);
+    m_otherPlayers = new OtherPlayers(QDBusConnection::sessionBus(), this);
     // the CPU stays up from ringing or calling to the end, the window-less ring too
     m_voip->setKeepAlive(m_callState);
     connect(m_voip, &Voip::changed, m_callState, [this]() {
@@ -322,6 +330,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_merged->setDisplayOnly(true);
     connect(m_merged, &RoomLists::settingsChanged, this, [this]() { if (m_mergedView) emit settingsChanged(); });
     connect(m_merged, &RoomLists::roomFilterChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
+    connect(m_merged, &RoomLists::spaceFilterChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
     connect(m_merged, &RoomLists::unreadChanged, this, [this]() { if (m_mergedView) emit unreadChanged(); });
     m_allTargets = new RoomModel(this);
     connect(this, &Rustrx::accountsChanged, this, &Rustrx::updateAccountMarks);
@@ -816,6 +825,8 @@ void Rustrx::setMergedView(bool on)
 {
     if (on == m_mergedView)
         return;
+    // the filter by space names a row of the list being left
+    shownLists()->setSpaceFilter(QString());
     m_mergedView = on;
     m_settings.setValue(QLatin1String(Keys::kMergedView), on);
     qInfo() << "accounts: merged view" << on;
@@ -860,6 +871,9 @@ bool Rustrx::hideMuted() const { return shownLists()->hideMuted(); }
 void Rustrx::setHideMuted(bool on) { shownLists()->setHideMuted(on); }
 QString Rustrx::roomFilter() const { return shownLists()->roomFilter(); }
 void Rustrx::setRoomFilter(const QString &text) { shownLists()->setRoomFilter(text); }
+QString Rustrx::spaceFilter() const { return shownLists()->spaceFilter(); }
+void Rustrx::setSpaceFilter(const QString &key) { shownLists()->setSpaceFilter(key); }
+QString Rustrx::spaceFilterName() const { return shownLists()->spaceFilterName(); }
 QVariantMap Rustrx::roomInfo(const QString &roomId) const { return m_cur->lists->roomInfo(roomId); }
 QVariantMap Rustrx::firstUnread() const
 {
@@ -1413,6 +1427,16 @@ void Rustrx::setRoomAvatar(const QString &roomId, const QString &path)
 void Rustrx::setOwnAvatar(const QString &path)
 {
     m_media->setOwnAvatar(path);
+}
+
+void Rustrx::addEmojiFrom(const QString &path, const QString &shortcode)
+{
+    m_media->addEmojiFrom(path, shortcode);
+}
+
+QString Rustrx::emojiCropPath() const
+{
+    return m_media->emojiCropPath();
 }
 
 void Rustrx::setOwnRoomAvatar(const QString &roomId, const QString &path)
@@ -1994,6 +2018,7 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     // the shown account's lists speak for the app; every account's notify
     connect(lists, &RoomLists::settingsChanged, this, [this, a]() { if (a == m_cur) emit settingsChanged(); });
     connect(lists, &RoomLists::roomFilterChanged, this, [this, a]() { if (a == m_cur) emit roomFilterChanged(); });
+    connect(lists, &RoomLists::spaceFilterChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
     connect(lists, &RoomLists::unreadChanged, this, [this, a]() {
         if (a == m_cur)
             emit unreadChanged();
@@ -2136,6 +2161,9 @@ bool Rustrx::switchAccount(int key)
     m_media->clearEmotes();
     m_timeline->clearEmotes();
     m_thread->clearEmotes();
+    // the filter by space is the account's being left (another's spaces
+    // next); the merged view's stays, a room opened there switches too
+    m_cur->lists->setSpaceFilter(QString());
     m_cur = a;
     shownLists()->reloadSettings();
     m_settings.setValue(QLatin1String(Keys::kShownAccount), key);

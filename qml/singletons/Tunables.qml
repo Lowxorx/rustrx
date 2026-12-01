@@ -108,6 +108,15 @@ QtObject {
     readonly property real favSparkleFrom: 0.75
     readonly property string favStarColor: "#ffd54a"
     readonly property string favSparkleColor: "#fff4b8"
+    // the filter icon blinks while its menu is out (the author's wish,
+    // 11-16: a hint that a tap on it closes the menu): from full to this
+    // opacity and back, each way this long
+    readonly property real filterBlinkLow: 0.3
+    readonly property int filterBlinkMs: 600
+    // "Pause music during calls": the music plays again this long after the
+    // call ended (or the ring, unanswered), so answering does not let it
+    // play between the ring and the call
+    readonly property int musicBackDelayMs: 2000
 
     // counts and limits
     // a reply's quote tapped: older pages loaded at most to find the original
